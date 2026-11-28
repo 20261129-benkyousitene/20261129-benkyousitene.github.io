@@ -350,6 +350,7 @@ body .row.wrap{padding:0;margin:0;max-width:none}
 .src-sub .src-a{color:var(--brand-ink)}
 .src-num{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;padding:4px 0;border-bottom:1px dotted #e9ece9;font-size:13px;line-height:1.55}
 .src-num .n{width:22px;height:22px;border-radius:50%;background:var(--brand-soft);color:var(--brand-ink);font-size:11px;font-weight:800;display:grid;place-items:center}
+.src-num .n.circ{background:none;font-size:15px;color:var(--brand)}
 .src-note{font-size:11.5px;color:#7a5100;background:#fff8ec;border:1px solid #f0e2c8;border-radius:8px;padding:6px 9px;margin-top:8px;line-height:1.5}
 .pb-body .src{font-size:13px}
 .pb-body .src-row{grid-template-columns:52px 86px minmax(0,1fr)}
@@ -2257,8 +2258,12 @@ function srcHtml(text) {
     if (item) { flush(); out.push(itemHtml(item[1])); return; }
     var num = /^\s*[（(](\d+)[）)]\s*(.*)$/.exec(line);
     if (num) { flush(); out.push('<div class="src-num"><span class="n">' + num[1] + '</span><span>' + srcNum(esc(num[2])) + '</span></div>'); return; }
+    var circ = /^\s*([①②③④⑤⑥⑦⑧⑨])\s*(.*)$/.exec(line);
+    if (circ) { flush(); out.push('<div class="src-num"><span class="n circ">' + circ[1] + '</span><span>' + srcNum(esc(circ[2])) + '</span></div>'); return; }
     var acct = /^\s*([^：:]{1,14})[：:]\s*(.+)$/.exec(line);
-    if (acct) { flush(); out.push(acctHtml(acct[1], acct[2])); return; }
+    if (acct && (acct[2].indexOf('／') >= 0 || /^\s*(借方|貸方|前月繰越|次月繰越|残高)?\s*[\d,]+\s*円?(\s*[（(][^）)]*[）)])?\s*$/.test(acct[2]))) {
+      flush(); out.push(acctHtml(acct[1], acct[2])); return;
+    }
     if (line.split('／').length >= 3) { flush(); out.push(pairsHtml(line.split('／'))); return; }
     buf.push(line);
   });

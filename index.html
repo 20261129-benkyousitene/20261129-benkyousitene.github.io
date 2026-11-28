@@ -312,6 +312,101 @@ body .row.wrap{padding:0;margin:0;max-width:none}
   padding:10px 0 6px;margin-top:6px}
 .quiz-actions .btnrow{margin:0}
 
+/* ---------- 資料・取引の整形表示 ---------- */
+.src{white-space:normal;font-size:14px;line-height:1.6}
+.src-p{white-space:pre-wrap;margin:0 0 8px;word-break:break-word}
+.src-p:last-child{margin-bottom:0}
+.src-sec{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:10px 0 7px;padding:5px 9px;background:var(--amber-soft);border-left:3px solid var(--amber);border-radius:6px}
+.src-h{font-weight:800;font-size:12.5px;color:#7a5100;letter-spacing:.02em}
+.src-sec .src-unit{font-size:11.5px;color:#8a6a2a}
+.src-desc{font-size:12.5px;color:var(--sub);line-height:1.5;margin:-2px 0 7px;padding:0 3px}
+.src-unit{font-size:11.5px;color:#8a6a2a}
+.src-acct{border:1px solid var(--line);border-radius:10px;margin:7px 0;overflow:hidden;background:#fff}
+.src-name{padding:4px 10px;background:#f3f6f3;font-weight:800;font-size:13px;color:var(--brand-ink);border-bottom:1px solid var(--line)}
+.src-row{display:grid;grid-template-columns:58px 92px minmax(0,1fr);gap:6px;align-items:baseline;padding:4px 10px;border-bottom:1px dashed #edf0ed;font-size:13px}
+.src-row:last-child{border-bottom:none}
+.src-k{font-size:11.5px;font-weight:700;color:var(--sub)}
+.src-k.dr{color:var(--blue)}
+.src-k.cr{color:var(--amber)}
+.src-k:empty::before{content:'−';opacity:.35}
+.src-v{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:.01em}
+.src-n{font-size:11px;color:var(--sub);line-height:1.4;word-break:break-word}
+.src-row .src-n:empty::before{content:''}
+.src-tx{display:grid;grid-template-columns:46px minmax(0,1fr);gap:8px;padding:5px 2px;border-bottom:1px dotted #e4e9e4;font-size:13.5px;line-height:1.55}
+.src-tx:last-child{border-bottom:none}
+.src-date{font-weight:800;font-size:12px;color:var(--brand);font-variant-numeric:tabular-nums;padding-top:1px}
+.src-tb{min-width:0;word-break:break-word}
+.src-t{font-weight:800;color:var(--ink)}
+.src-q{color:#3c463f;font-size:12.5px}
+.src-a{font-weight:800;font-variant-numeric:tabular-nums;color:var(--brand-ink);margin-left:2px}
+.src-s{display:block}
+.src-pairs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;margin:6px 0}
+.src-pair{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:3px 0;border-bottom:1px dotted #e6eae6;font-size:12.5px;min-width:0}
+.src-pair b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.src-pair span{font-variant-numeric:tabular-nums;font-weight:700;flex:none}
+.src-item{padding:4px 2px 4px 12px;position:relative;border-bottom:1px dotted #e9ece9;font-size:13.5px}
+.src-item::before{content:'・';position:absolute;left:0;top:4px;color:#b9a173}
+.src-sub > span{display:block;font-size:12px;color:var(--sub);padding-left:2px}
+.src-sub .src-a{color:var(--brand-ink)}
+.src-num{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;padding:4px 0;border-bottom:1px dotted #e9ece9;font-size:13px;line-height:1.55}
+.src-num .n{width:22px;height:22px;border-radius:50%;background:var(--brand-soft);color:var(--brand-ink);font-size:11px;font-weight:800;display:grid;place-items:center}
+.src-note{font-size:11.5px;color:#7a5100;background:#fff8ec;border:1px solid #f0e2c8;border-radius:8px;padding:6px 9px;margin-top:8px;line-height:1.5}
+.pb-body .src{font-size:13px}
+.pb-body .src-row{grid-template-columns:52px 86px minmax(0,1fr)}
+
+/* ---------- ミニ電卓ドック（上下分割・1タップ貼付） ---------- */
+:root{--calc-h:340px}
+.calcdock{
+  position:fixed;left:0;right:0;bottom:0;z-index:62;display:flex;flex-direction:column;
+  height:40vh;min-height:296px;max-height:380px;
+  background:#fff;border-top:1px solid var(--line);border-radius:16px 16px 0 0;
+  box-shadow:0 -10px 30px rgba(10,30,22,.18);
+  padding:6px 10px calc(6px + var(--safe-b))
+}
+.cd-head{display:flex;align-items:center;gap:8px;height:28px;flex:none}
+.cd-title{font-size:11.5px;font-weight:800;color:var(--brand-ink);letter-spacing:.04em;flex:none}
+.cd-target{flex:1;min-width:0;font-size:11px;color:var(--sub);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cd-target.on{color:var(--brand);font-weight:800}
+.cd-head .mini{width:26px;height:26px;font-size:14px;flex:none}
+.cd-disp{display:flex;gap:8px;align-items:stretch;margin-top:4px;flex:none}
+.cd-disp .disp{flex:1;min-width:0;background:#f3f6f3;border-radius:10px;padding:4px 10px;text-align:right;font-size:19px;font-weight:800;min-height:42px;display:flex;align-items:center;justify-content:flex-end;word-break:break-all;font-variant-numeric:tabular-nums}
+.cd-paste{width:92px;flex:none;border-radius:10px;background:var(--brand);color:#fff;font-weight:800;font-size:14px;line-height:1.15;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.cd-paste small{font-size:9.5px;font-weight:700;opacity:.85;letter-spacing:.02em}
+.cd-paste:disabled{background:#d7ded8;color:#78817b}
+.cd-paste:not(:disabled):active{filter:brightness(.95);transform:translateY(1px)}
+.calcdock .msg{font-size:11px;color:var(--sub);height:14px;line-height:14px;text-align:right;padding-right:2px;flex:none}
+.calcdock .ckeys{display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;gap:4px;margin-top:2px;flex:1;min-height:0}
+.calcdock .ckeys button{min-height:0;height:100%;border-radius:9px;background:#f3f6f3;font-size:15px;font-weight:700;padding:0}
+.calcdock .ckeys button.op{background:var(--brand-soft);color:var(--brand-ink)}
+.calcdock .ckeys button.eq{background:var(--brand);color:#fff;grid-column:span 4;font-size:17px}
+.calcdock .ckeys button.fn{background:#e9ece9;color:#5b645d;font-size:14px}
+.calcdock .ckeys button:active{filter:brightness(.95)}
+body.calcopen .wrap:not(.row){padding-bottom:calc(var(--calc-h) + 96px)}
+body.calcopen .quiz-actions{bottom:calc(var(--calc-h) + 6px)}
+body.calcopen .quiz-actions{position:static;background:none;padding-top:4px}
+input.calc-target{box-shadow:0 0 0 2px var(--brand);border-color:var(--brand)!important;background:#f2fbf7!important}
+
+/* ---------- 資料のピン留め ---------- */
+.pinbar{
+  position:sticky;top:var(--appbar-h,56px);z-index:36;
+  background:#fffdf7;border:1px solid #efe2c6;border-radius:12px;
+  box-shadow:0 6px 16px rgba(18,32,25,.12);margin-bottom:10px;overflow:hidden
+}
+.pb-head{display:flex;align-items:center;gap:6px;padding:4px 8px;min-height:34px}
+.pb-title{font-size:12px;font-weight:800;color:#8a5a00;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pb-btn{min-height:28px;padding:0 10px;border-radius:8px;background:var(--amber-soft);color:#8a5a00;font-size:11.5px;font-weight:700;flex:none}
+.pb-btn.ghost{background:#fff;border:1px solid #efe2c6;color:#8a7a5c}
+.pb-body{max-height:24vh;overflow:auto;-webkit-overflow-scrolling:touch;padding:8px 10px 10px;font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;color:#2b332d;border-top:1px dashed #efe2c6}
+.pb-lead{display:block;color:#7d6a45;font-size:12px;line-height:1.55;padding-bottom:6px;margin-bottom:6px;border-bottom:1px dashed #efe2c6}
+body.calcopen .pb-body{max-height:17vh}
+.pin-row{display:flex;justify-content:flex-end;margin:0 0 8px}
+.pin-chip{background:#fffdf7;border-color:#efe2c6;color:#8a5a00;font-size:12px;padding:4px 10px}
+.pin-note{font-size:12px;color:#7d6a45;background:#fffdf7;border:1px dashed #efe2c6;border-radius:10px;padding:7px 10px;margin-top:6px;line-height:1.5}
+@media (max-height:660px){
+  .ckeys button{font-size:14px}
+  .calcdock .cd-disp .disp{min-height:36px;font-size:17px}
+}
+
 </style>
 </head>
 <body>
@@ -1238,7 +1333,8 @@ body .row.wrap{padding:0;margin:0;max-width:none}
 var BANK = JSON.parse(document.getElementById('bank-data').textContent);
 var App = {
   view: 'home', stack: [], params: {}, data: null, profiles: [], admin: false,
-  s: null, resp: {}, jr: {}, timer: null, calcOpen: false, calcExpr: '', pendingExam: null
+  s: null, resp: {}, jr: {}, timer: null, calcOpen: false, calcExpr: '', pendingExam: null,
+  calcTarget: null, pin: null
 };
 
 /* ---------- 小道具 ---------- */
@@ -1332,10 +1428,19 @@ function render() {
   app.innerHTML = html;
   renderTabbar();
   if (App.view !== 'quiz' && App.view !== 'exam') {
-    var cp = document.getElementById('calcpanel');
-    if (cp) { cp.remove(); App.calcOpen = false; }
+    if (App.calcOpen || document.getElementById('calcpanel')) closeCalc();
+    App.pin = null;
   }
   applySticky();
+  measureAppbar();
+  syncCalcDock();
+}
+
+function measureAppbar() {
+  var ab = document.querySelector('.appbar');
+  var root = document.documentElement;
+  if (ab) root.style.setProperty('--appbar-h', Math.round(ab.getBoundingClientRect().height) + 'px');
+  else root.style.removeProperty('--appbar-h');
 }
 
 function applySticky() {
@@ -2000,6 +2105,210 @@ function qmeta(q) {
     '</div>';
 }
 
+/* ---------- 資料のピン留め ---------- */
+function pinEligible(q) {
+  if (!q) return false;
+  if (q.type === 'grid') return true;
+  var t = q.q || '';
+  return t.length >= 60 || /資料|次の取引|下記/.test(t);
+}
+
+function pinBarHtml(q, pin) {
+  return '<div class="pinbar" id="pinbar">' +
+    '<div class="pb-head"><span class="pb-title">📌 資料（固定中）</span>' +
+    '<button class="pb-btn" data-act="pinCollapse">' + (pin.open ? 'たたむ' : 'ひらく') + '</button>' +
+    '<button class="pb-btn ghost" data-act="pinToggle">解除</button></div>' +
+    (pin.open ? '<div class="pb-body">' + srcHtml(q.q) + (q.note ? '<div class="src-note">' + esc(q.note) + '</div>' : '') + '</div>' : '') +
+    '</div>';
+}
+
+/* ---------- 資料の整形表示 ---------- */
+function srcNum(s) {
+  return String(s).replace(/([\d,]+円)/g, '<span class="src-a">$1</span>');
+}
+
+function splitTokens(s) {
+  var out = [], cur = '', depth = 0;
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (ch === '（' || ch === '(') depth++;
+    if (ch === '）' || ch === ')') depth = Math.max(0, depth - 1);
+    if (depth === 0 && /\s/.test(ch)) { if (cur) { out.push(cur); cur = ''; } }
+    else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+function txHtml(date, rest) {
+  var parts = splitTokens(rest);
+  var body;
+  if (parts.length >= 2) {
+    body = '<b class="src-t">' + esc(parts[0]) + '</b>';
+    parts.slice(1).forEach(function (pv) {
+      var m = /^(.*?)([（(][^）)]*円[）)])$/.exec(pv);
+      if (m) body += (m[1] ? ' <span class="src-q">' + srcNum(esc(m[1])) + '</span>' : '') + '<span class="src-a">' + esc(m[2]) + '</span>';
+      else body += ' <span class="src-q">' + srcNum(esc(pv)) + '</span>';
+    });
+  } else {
+    body = '<span class="src-s">' + srcNum(esc(rest)) + '</span>';
+  }
+  return '<div class="src-tx"><span class="src-date">' + esc(date) + '</span><div class="src-tb">' + body + '</div></div>';
+}
+
+function segRow(seg) {
+  var s = seg.trim();
+  if (!s) return '';
+  var m = /^(借方|貸方|前月繰越|次月繰越|残高)?\s*([\d,]+)\s*円?\s*(?:[（(]([^）)]*)[）)])?\s*$/.exec(s);
+  if (m) {
+    var k = m[1] || '';
+    var cls = k === '借方' ? 'dr' : k === '貸方' ? 'cr' : '';
+    return '<div class="src-row"><span class="src-k ' + cls + '">' + esc(k) + '</span>' +
+      '<span class="src-v">' + esc(m[2]) + '</span>' +
+      '<span class="src-n">' + srcNum(esc(m[3] || '')) + '</span></div>';
+  }
+  var p = /^(.+?)\s*([\d,]+)\s*円?$/.exec(s);
+  if (p) return '<div class="src-row"><span class="src-k">' + esc(p[1]) + '</span><span class="src-v">' + esc(p[2]) + '</span><span class="src-n"></span></div>';
+  return '<div class="src-row"><span class="src-k"></span><span class="src-v" style="grid-column:2/4;text-align:left">' + srcNum(esc(s)) + '</span></div>';
+}
+
+function acctHtml(name, rest) {
+  var rows = rest.split('／').map(segRow).join('');
+  return '<div class="src-acct"><div class="src-name">' + esc(name) + '</div><div class="src-rows">' + rows + '</div></div>';
+}
+
+function pairsHtml(segs) {
+  var cells = segs.map(function (s) {
+    var t = s.trim(); if (!t) return '';
+    var m = /^(.+?)\s*([\d,]+)\s*円?$/.exec(t);
+    return m
+      ? '<div class="src-pair"><b>' + esc(m[1]) + '</b><span>' + esc(m[2]) + '</span></div>'
+      : '<div class="src-pair"><b>' + esc(t) + '</b><span></span></div>';
+  }).join('');
+  return '<div class="src-pairs">' + cells + '</div>';
+}
+
+function restHtml(rest) {
+  var segs = rest.split('／').map(function (s) { return s.trim(); }).filter(Boolean);
+  if (segs.length >= 2) {
+    var allTx = segs.every(function (s) { return /^\d{1,2}\/\d{1,2}\s/.test(s); });
+    if (allTx) {
+      return segs.map(function (s) {
+        var m = /^(\d{1,2}\/\d{1,2})\s+(.*)$/.exec(s);
+        return m ? txHtml(m[1], m[2]) : '';
+      }).join('');
+    }
+    return pairsHtml(segs);
+  }
+  return '<span class="src-unit">' + srcNum(esc(rest)) + '</span>';
+}
+
+function splitTop(s, sep) {
+  var out = [], cur = '', depth = 0;
+  for (var i = 0; i < s.length; i++) {
+    var ch = s.charAt(i);
+    if (ch === '（' || ch === '(') depth++;
+    if (ch === '）' || ch === ')') depth = Math.max(0, depth - 1);
+    if (ch === sep && depth === 0) { out.push(cur); cur = ''; }
+    else cur += ch;
+  }
+  out.push(cur);
+  return out;
+}
+
+function itemHtml(rest) {
+  var m = /^([^：:]{1,14})[：:]\s*(.+)$/.exec(rest);
+  if (m) {
+    var subs = splitTop(m[2], '、').map(function (s) { return s.trim(); }).filter(Boolean);
+    return '<div class="src-item"><b class="src-t">' + esc(m[1]) + '</b>' +
+      '<div class="src-sub">' + subs.map(function (s) { return '<span>' + srcNum(esc(s)) + '</span>'; }).join('') + '</div></div>';
+  }
+  return '<div class="src-item">' + srcNum(esc(rest)) + '</div>';
+}
+
+/* 問題文を「資料・取引」ごとに見やすく組み直す（／区切りを改行・表形式へ） */
+function srcHtml(text) {
+  var lines = String(text == null ? '' : text).split(/\n/);
+  var out = [], buf = [];
+  function flush() {
+    if (!buf.length) return;
+    out.push('<p class="src-p">' + srcNum(esc(buf.join('\n'))) + '</p>');
+    buf = [];
+  }
+  lines.forEach(function (raw) {
+    var line = raw.replace(/\s+$/, '');
+    if (!line.trim()) { flush(); return; }
+    var sec = /^\s*(【[^】]*】)\s*(.*)$/.exec(line);
+    if (sec) {
+      flush();
+      var srest = sec[2] || '';
+      var isList = srest && srest.split('／').length >= 2;
+      var shortRest = !isList && srest && srest.length <= 16;
+      out.push('<div class="src-sec"><span class="src-h">' + esc(sec[1]) + '</span>' +
+        (shortRest ? '<span class="src-unit">' + srcNum(esc(srest)) + '</span>' : '') + '</div>');
+      if (isList) out.push(restHtml(srest));
+      else if (srest && !shortRest) out.push('<div class="src-desc">' + srcNum(esc(srest)) + '</div>');
+      return;
+    }
+    if (/^\s*[※*]/.test(line)) { flush(); out.push('<div class="src-note">' + srcNum(esc(line.replace(/^\s*[※*]\s*/, ''))) + '</div>'); return; }
+    var tx = /^\s*[・·]\s*(\d{1,2}\/\d{1,2})\s*(.*)$/.exec(line);
+    if (tx) { flush(); out.push(txHtml(tx[1], tx[2])); return; }
+    var item = /^\s*[・·]\s*(.+)$/.exec(line);
+    if (item) { flush(); out.push(itemHtml(item[1])); return; }
+    var num = /^\s*[（(](\d+)[）)]\s*(.*)$/.exec(line);
+    if (num) { flush(); out.push('<div class="src-num"><span class="n">' + num[1] + '</span><span>' + srcNum(esc(num[2])) + '</span></div>'); return; }
+    var acct = /^\s*([^：:]{1,14})[：:]\s*(.+)$/.exec(line);
+    if (acct) { flush(); out.push(acctHtml(acct[1], acct[2])); return; }
+    if (line.split('／').length >= 3) { flush(); out.push(pairsHtml(line.split('／'))); return; }
+    buf.push(line);
+  });
+  flush();
+  return '<div class="src">' + out.join('') + '</div>';
+}
+
+function qTextHtml(q, pin) {
+  if (pin) return '<div class="pin-note">📌 問題文・資料は画面上部に固定しています。下の表を見ながら確認できます。</div>';
+  return (pinEligible(q) ? '<div class="pin-row"><button class="chip pin-chip" data-act="pinToggle">📌 資料を固定</button></div>' : '') +
+    '<div class="qtext">' + srcHtml(q.q) + '</div>' +
+    (q.note ? '<div class="note">' + esc(q.note) + '</div>' : '');
+}
+
+function togglePin() {
+  var q = curQ(); if (!q) return;
+  var wasPinned = !!(App.pin && App.pin.qid === q.id);
+  var y = window.scrollY || 0;
+  if (wasPinned) App.pin = null;
+  else App.pin = { qid: q.id, open: true };
+  render();
+  if (!wasPinned) {
+    // 固定したら解答欄（表など）が見える位置へ
+    var boxes = $$('.wrap .qbox');
+    var target = boxes.length > 1 ? boxes[1] : boxes[0];
+    var pb = $('#pinbar'), ab = document.querySelector('.appbar');
+    var off = (pb ? pb.getBoundingClientRect().height : 0) + (ab ? ab.getBoundingClientRect().height : 0) + 10;
+    if (target) {
+      var top = target.getBoundingClientRect().top + (window.scrollY || 0) - off;
+      window.scrollTo(0, Math.max(0, top));
+    }
+    // 固定バー内は「資料」本体が見える位置に送る
+    var pbody = $('#pinbar .pb-body');
+    if (pbody) {
+      var sec = pbody.querySelector('.src-sec');
+      if (sec) pbody.scrollTop += sec.getBoundingClientRect().top - pbody.getBoundingClientRect().top;
+    }
+  } else {
+    window.scrollTo(0, y);
+  }
+}
+
+function togglePinOpen() {
+  if (!App.pin) return;
+  App.pin.open = !App.pin.open;
+  var y = window.scrollY || 0;
+  render();
+  window.scrollTo(0, y);
+}
+
 function viewQuiz() {
   var it = curItem(); if (!it) return appbar('演習') + '<div class="wrap">問題がありません</div>';
   var q = it.q;
@@ -2008,13 +2317,12 @@ function viewQuiz() {
   var title = s.title || '演習';
   var right = (s.limitSec ? '<span id="timer" class="timer">' + fmtTime(Math.max(0, Math.round((s.endAt - Date.now()) / 1000))) + '</span>' : '') +
     '<button class="iconbtn" data-act="calcToggle" aria-label="電卓" style="font-size:12.5px;font-weight:800">×÷</button>';
+  var pin = (App.pin && App.pin.qid === q.id) ? App.pin : null;
   var html = appbar(title, (s.idx + 1) + ' / ' + s.items.length + '問', right);
   html += '<div class="wrap">';
+  if (pin) html += pinBarHtml(q, pin);
   html += '<div class="bar" style="margin-bottom:12px"><i style="width:' + Math.round(((s.idx) / s.items.length) * 100) + '%"></i></div>';
-  html += '<div class="qbox">' + qmeta(q) +
-    '<div class="qtext">' + esc(q.q) + '</div>' +
-    (q.note ? '<div class="note">' + esc(q.note) + '</div>' : '') +
-    '</div>';
+  html += '<div class="qbox">' + qmeta(q) + qTextHtml(q, pin) + '</div>';
   html += '<div class="qbox">' + renderQuestionBody(q) + '</div>';
 
   if (!a) {
@@ -2043,21 +2351,20 @@ function viewExam() {
   if (!s) return appbar('模擬試験') + '<div class="wrap">問題がありません</div>';
   var it = curItem(); var q = it.q;
   var a = s.answers[q.id];
+  var pin = (App.pin && App.pin.qid === q.id) ? App.pin : null;
   var html = appbar(s.exam ? s.exam.name : '模擬試験',
     (it.sectionLabel || '') + ' ・ ' + (s.idx + 1) + '/' + s.items.length,
     '<span id="timer" class="timer">' + fmtTime(Math.max(0, Math.round((s.endAt - Date.now()) / 1000))) + '</span>' +
     '<button class="iconbtn" data-act="calcToggle" aria-label="電卓" style="font-size:12.5px;font-weight:800">×÷</button>');
   html += '<div class="wrap">';
+  if (pin) html += pinBarHtml(q, pin);
   html += '<div class="card flat" style="padding:10px"><div class="row spread"><div class="tiny muted">解答した問題</div>' +
     '<div class="tiny muted">' + Object.keys(s.answers).length + ' / ' + s.items.length + '</div></div>' +
     '<div class="examnav">' + s.items.map(function (x, i) {
       return '<button class="' + (i === s.idx ? 'cur ' : '') + (s.answers[x.q.id] ? 'done' : '') + '" data-act="jump" data-i="' + i + '">' + (i + 1) + '</button>';
     }).join('') + '</div></div>';
 
-  html += '<div class="qbox" style="margin-top:12px">' + qmeta(q) +
-    '<div class="qtext">' + esc(q.q) + '</div>' +
-    (q.note ? '<div class="note">' + esc(q.note) + '</div>' : '') +
-    '</div>';
+  html += '<div class="qbox" style="margin-top:12px">' + qmeta(q) + qTextHtml(q, pin) + '</div>';
   html += '<div class="qbox">' + renderQuestionBody(q) + '</div>';
   html += '<div class="note">模擬試験中は正解・解説を表示しません。最後にまとめて採点します。</div>';
   html += '<div class="quiz-actions"><div class="btnrow">' +
@@ -2338,24 +2645,116 @@ function viewExamReport(r) {
   return html;
 }
 
-/* ---------- 電卓 ---------- */
+/* ---------- 電卓（下半分ドック・1タップ貼付） ---------- */
+function calcKeyRows() {
+  var fn = ['C', '⌫', '(', ')'];
+  var rows = [fn,
+    ['7', '8', '9', '÷'],
+    ['4', '5', '6', '×'],
+    ['1', '2', '3', '−'],
+    ['0', '00', '.', '+']];
+  var html = '';
+  rows.forEach(function (row) {
+    row.forEach(function (k) {
+      var cls = /[÷×−+]/.test(k) ? 'op' : (fn.indexOf(k) >= 0 ? 'fn' : '');
+      html += '<button class="' + cls + '" data-act="calcKey" data-k="' + k + '" aria-label="' + k + '">' + k + '</button>';
+    });
+  });
+  html += '<button class="eq" data-act="calcKey" data-k="=" aria-label="イコール">=</button>';
+  return html;
+}
+
 function toggleCalc() {
   App.calcOpen = !App.calcOpen;
   var old = $('#calcpanel'); if (old) old.remove();
-  if (!App.calcOpen) return;
+  document.body.classList.remove('calcopen');
+  if (!App.calcOpen) { syncCalcDock(); return; }
   var p = document.createElement('div');
-  p.id = 'calcpanel'; p.className = 'calcpanel';
-  p.innerHTML = '<div class="row spread"><span class="tiny muted">簡易電卓</span><button class="mini" data-act="calcClose">×</button></div>' +
-    '<div class="disp num" id="calcdisp">' + esc(App.calcExpr || '0') + '</div><div class="msg" id="calcmsg"></div>' +
-    '<div class="ckeys">' +
-    ['C', '⌫', '(', ')'].map(function (k) { return '<button class="fn" data-act="calcKey" data-k="' + k + '">' + k + '</button>'; }).join('') +
-    ['7', '8', '9', '÷'].map(function (k) { return '<button class="' + (/[÷×−+]/.test(k) ? 'op' : '') + '" data-act="calcKey" data-k="' + k + '">' + k + '</button>'; }).join('') +
-    ['4', '5', '6', '×'].map(function (k) { return '<button class="' + (/[÷×−+]/.test(k) ? 'op' : '') + '" data-act="calcKey" data-k="' + k + '">' + k + '</button>'; }).join('') +
-    ['1', '2', '3', '−'].map(function (k) { return '<button class="' + (/[÷×−+]/.test(k) ? 'op' : '') + '" data-act="calcKey" data-k="' + k + '">' + k + '</button>'; }).join('') +
-    ['0', '00', '.', '+'].map(function (k) { return '<button class="' + (/[÷×−+]/.test(k) ? 'op' : '') + '" data-act="calcKey" data-k="' + k + '">' + k + '</button>'; }).join('') +
-    '<button class="eq" style="grid-column:span 4" data-act="calcKey" data-k="=">=</button>' +
-    '</div>';
+  p.id = 'calcpanel'; p.className = 'calcdock';
+  p.innerHTML = '<div class="cd-head"><span class="cd-title">簡易電卓</span>' +
+    '<span class="cd-target" id="calctarget">先に金額欄をタップ</span>' +
+    '<button class="mini" data-act="calcClose" aria-label="電卓を閉じる">×</button></div>' +
+    '<div class="cd-disp"><div class="disp num" id="calcdisp">' + esc(App.calcExpr || '0') + '</div>' +
+    '<button class="cd-paste" id="calcpaste" data-act="calcPaste" disabled aria-label="計算結果を入力欄に貼る">貼る<small>入力</small></button></div>' +
+    '<div class="msg" id="calcmsg"></div>' +
+    '<div class="ckeys">' + calcKeyRows() + '</div>';
   document.body.appendChild(p);
+  document.body.classList.add('calcopen');
+  document.documentElement.style.setProperty('--calc-h', p.offsetHeight + 'px');
+  syncCalcDock();
+}
+
+function closeCalc() {
+  App.calcOpen = false;
+  var p = $('#calcpanel'); if (p) p.remove();
+  document.body.classList.remove('calcopen');
+  document.documentElement.style.removeProperty('--calc-h');
+  $$('input.calc-target').forEach(function (el) { el.classList.remove('calc-target'); });
+}
+
+function calcTargetLabel(el) {
+  if (!el) return '';
+  var al = el.getAttribute('aria-label');
+  if (al) return al;
+  var cf = el.closest ? el.closest('.calcf') : null;
+  if (cf) { var l = cf.querySelector('label'); if (l) return l.textContent; }
+  var k = el.getAttribute('data-k') || '';
+  var m = /^(dr|cr)(\d+)amt$/.exec(k);
+  if (m) return (m[1] === 'dr' ? '借方' : '貸方') + (Number(m[2]) + 1) + '行目の金額';
+  var v = /^v(\d+)(dramt|cramt|amt)$/.exec(k);
+  if (v) return (v[2] === 'dramt' ? '借方金額' : v[2] === 'cramt' ? '貸方金額' : '金額') + '（' + (Number(v[1]) + 1) + '枚目）';
+  return '入力欄';
+}
+
+/* 直前にタップ／フォーカスした数値入力欄を記憶する */
+function setCalcTarget(el) {
+  if (!el || !App.s) return;
+  if (App.view !== 'quiz' && App.view !== 'exam') return;
+  var q = curQ(); if (!q) return;
+  var k = el.getAttribute('data-k'); if (!k) return;
+  App.calcTarget = { qid: q.id, k: k };
+  if (App.calcOpen) syncCalcDock();
+}
+
+function syncCalcDock() {
+  var p = $('#calcpanel');
+  var q = curQ();
+  if (App.calcTarget && (!q || App.calcTarget.qid !== q.id)) App.calcTarget = null;
+  $$('input.calc-target').forEach(function (el) { el.classList.remove('calc-target'); });
+  if (!p) return;
+  var el = null;
+  if (App.calcTarget && q) {
+    el = document.querySelector('input.ans[data-k="' + App.calcTarget.k + '"]');
+    if (el) el.classList.add('calc-target');
+  }
+  var lb = $('#calctarget'), pb = $('#calcpaste');
+  if (lb) {
+    lb.textContent = el ? '貼り先：' + calcTargetLabel(el) : '先に金額欄をタップ';
+    lb.className = 'cd-target' + (el ? ' on' : '');
+  }
+  if (pb) pb.disabled = !el;
+}
+
+function calcPaste() {
+  var t = App.calcTarget, q = curQ();
+  if (!t || !q || t.qid !== q.id) { toast('先に貼りたい金額欄をタップしてください'); return; }
+  var v = evalExpr(App.calcExpr);
+  var m = $('#calcmsg');
+  if (v === null) { if (m) m.textContent = '式を確認してください'; return; }
+  var iv = Math.round(v);
+  var el = document.querySelector('input.ans[data-k="' + t.k + '"]');
+  if (!el) { toast('入力欄が見つかりませんでした'); return; }
+  var label = calcTargetLabel(el);
+  el.value = String(iv);
+  try {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  } catch (e) { }
+  respOf(q.id)[t.k] = String(iv);
+  el.classList.remove('ok', 'ng');
+  if (el.blur) el.blur();
+  toast(label + ' に ' + BK.fmt(iv) + ' を入力しました');
+  syncCalcDock();
 }
 
 function calcPress(k) {
@@ -2854,8 +3253,11 @@ function onClick(e) {
       return;
     }
     case 'calcToggle': toggleCalc(); return;
-    case 'calcClose': App.calcOpen = false; var p = $('#calcpanel'); if (p) p.remove(); return;
+    case 'calcClose': closeCalc(); return;
     case 'calcKey': calcPress(el.getAttribute('data-k')); return;
+    case 'calcPaste': calcPaste(); return;
+    case 'pinToggle': togglePin(); return;
+    case 'pinCollapse': togglePinOpen(); return;
 
     case 'setStreak':
       App.data.settings.streakTarget = Number(el.getAttribute('data-v')); save(); render(); toast('連続正解の目標を変更しました'); return;
@@ -2982,6 +3384,22 @@ function onChange(e) {
   }
 }
 
+/* 数値入力欄のタップ／フォーカスを覚えておく（電卓の貼り先） */
+function numAnswerInput(t) {
+  if (!t || !t.closest) return null;
+  var el = t.closest('input.ans');
+  if (!el || el.classList.contains('txt')) return null;
+  return el;
+}
+function onFocusIn(e) {
+  var el = numAnswerInput(e.target);
+  if (el) setCalcTarget(el);
+}
+function onPointerDown(e) {
+  var el = numAnswerInput(e.target);
+  if (el) setCalcTarget(el);
+}
+
 function onInput(e) {
   var el = e.target;
   if (el.getAttribute && el.getAttribute('data-act') === 'adminSearch') {
@@ -3101,6 +3519,8 @@ function boot() {
   document.addEventListener('click', onClick);
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
+  document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('pointerdown', onPointerDown, true);
 
   // 管理系の追加ハンドラ（シート内ボタン）
   document.addEventListener('click', function (e) {

@@ -1956,6 +1956,14 @@ function cellText(v, plain) {
   return esc(s).replace(/\n/g, '<br>');
 }
 
+function inputDisplay(v) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  var n = BK.parseNum(s);
+  if (n === null) return s;
+  return (n < 0 ? '△' : '') + BK.fmt(Math.abs(n));
+}
+
 function ledgerShell(inner, title, sub, unit) {
   return '<div class="ledger">' +
     ((title || sub) ? '<div class="ledger-head">' + (title ? '<div class="ledger-title">' + esc(title) + '</div>' : '') +
@@ -1998,7 +2006,7 @@ function renderJournal(q) {
     var al = (kind === 'dr' ? '借方' : '貸方') + (i + 1) + '行目';
     return '<td>' + '<select data-k="' + nk + '" aria-label="' + al + '科目">' + accountOptions(r[nk] || '', q.acc) + '</select></td>' +
       '<td class="money"><input class="ans" inputmode="numeric" data-k="' + ak + '" aria-label="' + al + '金額" value="' +
-      esc(r[ak] || '') + '" placeholder="0"></td>';
+      esc(inputDisplay(r[ak])) + '" placeholder="0"></td>';
   }
   for (var i = 0; i < n; i++) html += '<tr>' + cell('dr', i) + cell('cr', i) + '</tr>';
   html += '</tbody></table></div>';
@@ -2138,7 +2146,7 @@ function renderGrid(q) {
         ansArr.forEach(function (a, k) {
           var key = 'r' + ri + 'c' + ci + (ansArr.length > 1 ? ('_' + k) : '');
           html += '<input class="' + (isText ? 'txt ' : '') + 'ans" ' + (isText ? '' : 'inputmode="numeric"') +
-            ' data-k="' + key + '" value="' + esc(r[key] || '') + '" aria-label="' + esc(gridCellLabel(q, ri, ci)) + '">';
+            ' data-k="' + key + '" value="' + esc(isText ? (r[key] || '') : inputDisplay(r[key])) + '" aria-label="' + esc(gridCellLabel(q, ri, ci)) + '">';
         });
         html += (ansArr.length > 1 ? '</div>' : '') + '</td>';
       } else if (cell === null || cell === undefined || cell === '') {

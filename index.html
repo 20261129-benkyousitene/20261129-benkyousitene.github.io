@@ -2354,7 +2354,25 @@ function hintOpen(q) {
   return !!(q && App.hint && App.hint.qid === q.id && App.hint.open);
 }
 function hasHint(q) {
-  return !!(q && (q.note || q.type === 'journal' || q.type === 'voucher'));
+  return !!(q && (q.note || hintLines(q).length || q.type === 'journal' || q.type === 'voucher'));
+}
+/* 問題文の中の「※〜」行は解き方のコツなのでヒント側へ（前提条件の本文はそのまま） */
+function hintLines(q) {
+  var out = [];
+  String((q && q.q) || '').split('\n').forEach(function (line) {
+    if (/^\s*[※*]/.test(line)) out.push(line.replace(/^\s*[※*]\s*/, ''));
+  });
+  return out;
+}
+function qBodyText(q) {
+  return String((q && q.q) || '').split('\n').filter(function (line) {
+    return !/^\s*[※*]/.test(line);
+  }).join('\n').replace(/\n+\s*$/, '');
+}
+function hintBodyHtml(q) {
+  var html = hintLines(q).map(function (t) { return '<div class="src-note">' + srcPlain(t) + '</div>'; }).join('');
+  if (q.note) html += '<div class="note">' + esc(q.note) + '</div>';
+  return html;
 }
 function hintBtnHtml(q) {
   if (!hasHint(q)) return '';
@@ -2416,7 +2434,7 @@ function pinBarHtml(q, pin) {
     '<div class="pb-head"><span class="pb-title">📌 資料（固定中）</span>' +
     '<button class="pb-btn" data-act="pinCollapse">' + (pin.open ? 'たたむ' : 'ひらく') + '</button>' +
     '<button class="pb-btn ghost" data-act="pinToggle">解除</button></div>' +
-    (pin.open ? '<div class="pb-body">' + srcHtml(q.q) + '</div>' : '') +
+    (pin.open ? '<div class="pb-body">' + srcHtml(qBodyText(q)) + '</div>' : '') +
     '</div>';
 }
 
@@ -2778,12 +2796,10 @@ function srcHtml(text) {
 
 function qTextHtml(q, pin) {
   if (pin) return '<div class="pin-note">📌 問題文・資料は画面上部に固定しています。下の表を見ながら確認できます。</div>' +
-    hintBtnHtml(q) +
-    (q.note ? hintWrap('<div class="note">' + esc(q.note) + '</div>', q) : '');
+    hintBtnHtml(q) + hintWrap(hintBodyHtml(q), q);
   return (pinEligible(q) ? '<div class="pin-row"><button class="chip pin-chip" data-act="pinToggle">📌 資料を固定</button></div>' : '') +
-    '<div class="qtext">' + srcHtml(q.q) + '</div>' +
-    hintBtnHtml(q) +
-    (q.note ? hintWrap('<div class="note">' + esc(q.note) + '</div>', q) : '');
+    '<div class="qtext">' + srcHtml(qBodyText(q)) + '</div>' +
+    hintBtnHtml(q) + hintWrap(hintBodyHtml(q), q);
 }
 
 function togglePin() {

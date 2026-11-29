@@ -4942,6 +4942,19 @@ function boot() {
 
 
 
+  // PC/iPhoneの幅を行き来したらホームだけ組み直す（1000pxの境目）
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(min-width:1000px)');
+    var wide = mq.matches;
+    var onWide = function () {
+      if (mq.matches === wide) return;
+      wide = mq.matches;
+      if (App.view === 'home') render();
+    };
+    if (mq.addEventListener) mq.addEventListener('change', onWide);
+    else if (mq.addListener) mq.addListener(onWide);
+  }
+
   // 戻るジェスチャ（ブラウザの戻る）でアプリ内の戻るを優先
   history.replaceState({ v: 'home' }, '');
   window.addEventListener('popstate', function () {

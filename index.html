@@ -679,14 +679,17 @@ h2.h2i .tic{transform:translateY(-1px)}
    確定UI（2026-11-29）— iPhoneホーム（3分割Bento）／PC 3ペイン
    ========================================================= */
 
-/* ---------- iPhoneホーム：ヘッダー ---------- */
+/* ---------- ホーム・ヘッダー（iPhone・PC共用）：左縦ライン＋✦＋大小コントラスト ---------- */
 .homesp{padding-top:12px}
-.eyebrow{font-size:10px;font-weight:700;letter-spacing:.14em;color:#96897F}
-.hdrow{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
-.hdate{font-size:10.5px;color:#96897F;letter-spacing:.04em;font-variant-numeric:tabular-nums;white-space:nowrap}
-.hdmain{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:2px}
-.hdmain h1{font-size:27px;font-weight:800;line-height:1.2;letter-spacing:.005em}
-.uchip{flex:none;font-size:12px;padding:5px 10px;margin-bottom:3px}
+.hhead{position:relative;padding:2px 0 3px 13px}
+.hhead::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:2.5px;border-radius:1px;background:#483B37}
+.htop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.eyebrow{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;letter-spacing:.14em;color:#96897F;line-height:1}
+.eyebrow .spk{width:12px;height:12px;flex:none;color:#6A5C52;display:block}
+.htitle{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin:5px 0 0;font-size:27px;font-weight:800;line-height:1.18;letter-spacing:.005em}
+.htitle .ht-main{font-size:27px;font-weight:800;letter-spacing:.005em}
+.htitle .ht-sub{font-size:15px;font-weight:700;color:#8B7C71;letter-spacing:.01em}
+.uchip{flex:none;font-size:12px;padding:5px 10px}
 
 /* ---------- iPhoneホーム：現在の正答率（横長1カード） ---------- */
 .sum{
@@ -851,9 +854,10 @@ h2.h2i .tic{transform:translateY(-1px)}
   /* 中央 */
   .maincol{min-width:0}
   .homepc{max-width:none;padding:22px 24px 18px}
-  .homepc .mhead{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
-  .homepc .mhead h1{font-size:21px;font-weight:800;letter-spacing:.01em;line-height:1.3}
-  .homepc .msub{font-size:11.5px;color:var(--sub);margin-top:3px;letter-spacing:.01em}
+  .homepc .hhead{margin-bottom:18px;padding-left:15px}
+  .homepc .htitle{margin-top:6px}
+  .homepc .htitle .ht-main{font-size:25px}
+  .homepc .htitle .ht-sub{font-size:14px}
   .homepc .sh{display:flex;align-items:baseline;justify-content:space-between;margin:0 0 9px}
   .homepc .sh h2{font-size:16px;font-weight:800;letter-spacing:.01em;margin:0}
   .homepc .sh .hint{font-size:10.5px;color:#96897F;letter-spacing:.02em}
@@ -2018,6 +2022,9 @@ var ICN = {
 function icn(name, cls) {
   return '<span class="tic' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + (ICN[name] || '') + '</span>';
 }
+/* ホーム見出しの ✦ 記号（絵文字ではなくSVGで描く） */
+var SPARK = '<svg class="spk" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+  '<path d="M12 2.6Q13.4 10.6 21.4 12 13.4 13.4 12 21.4 10.6 13.4 2.6 12 10.6 10.6 12 2.6Z" fill="currentColor"/></svg>';
 function qById(id) {
   return BANK.questions.filter(function (q) { return q.id === id; })[0];
 }
@@ -2180,18 +2187,27 @@ var DRILL_SUB = {
 };
 var HOME_RAIL = '';
 
+/* ホーム見出し（iPhone・PC共用）：左縦ライン＋✦＋大小コントラスト */
+function homeHeadHtml(withUser) {
+  return '<header class="hhead' + (withUser ? '' : ' pch') + '">' +
+    '<div class="htop"><span class="eyebrow">' + SPARK + '日商簿記3級</span>' +
+    (withUser ? '<button class="chip uchip" data-act="profile">' + esc(profileName()) + ' ▾</button>' : '') +
+    '</div>' +
+    '<h1 class="htitle"><span class="ht-main">総合学習</span><span class="ht-sub">本試験対策</span></h1>' +
+    '</header>';
+}
+
 /* 学習コース（6コース）— iPhoneのタイルとPCのカードで共用 */
 function homeCourses(weakCount) {
   var target = BK.streakTarget(App.data);
-  var ch10n = BANK.questions.filter(function (q) { return q.ch === '10'; }).length;
   var ex = BANK.exams[0];
   return [
     { ic: 'exam', t: '本試験対策', d: '本試験レベルの問題を時間制限つきで', tag: '全範囲', view: 'home', mode: 'exam_prep' },
     { ic: 'target', t: '苦手克服', d: '弱点論点から' + target + '連続正解まで', tag: '弱点 ' + weakCount + '論点', view: 'weak', mode: '' },
     { ic: 'book', t: '分野別学習', d: '章・節・論点から選んで学習', tag: '全' + BANK.chapters.length + '章', view: 'chapters', mode: '' },
-    { ic: 'receipt', t: '【10】帳簿と伝票', d: '帳簿と伝票・商品有高帳を集中', tag: ch10n + '問', view: 'ch10', mode: '' },
     { ic: 'clock', t: '模擬試験', d: '60分・100点満点の本番形式', tag: (ex ? ex.time : 60) + '分', view: 'mock', mode: '' },
-    { ic: 'layers', t: '総合実力テスト', d: '章の偏りなく25問で実力チェック', tag: '25問', view: 'home', mode: 'test' }
+    { ic: 'layers', t: '総合実力テスト', d: '章の偏りなく25問で実力チェック', tag: '25問', view: 'home', mode: 'test' },
+    { ic: 'shuffle', t: 'ランダム演習', d: '範囲を問わず12問をランダムに出題', tag: '12問', view: 'home', mode: 'random' }
   ];
 }
 function navAttrs(view, mode) {
@@ -2220,11 +2236,8 @@ function viewHomeMobile(s, weak, ds, target) {
   var acc = s.total ? Math.round(s.accuracy * 100) : 0;
   var html = '<div class="wrap homesp">';
 
-  /* ヘッダー */
-  html += '<div class="hdrow"><span class="eyebrow">日商簿記3級</span>' +
-    '<span class="hdate">' + dateLabel() + ' ・ 今日 ' + todayCount() + '問</span></div>';
-  html += '<div class="hdmain"><h1>今日の学習</h1>' +
-    '<button class="chip uchip" data-act="profile">' + esc(profileName()) + ' ▾</button></div>';
+  /* ヘッダー（左縦ライン＋✦＋大小コントラスト） */
+  html += homeHeadHtml(true);
 
   /* 現在の正答率（横長1カード） */
   html += '<section class="sum">';
@@ -2232,7 +2245,6 @@ function viewHomeMobile(s, weak, ds, target) {
     (s.total ? '<div class="big"><b class="num">' + acc + '</b><i>%</i></div>'
       : '<div class="big"><span class="empty">まだ解答なし</span></div>') + '</div>';
   html += '<div class="sumr">' +
-    '<div class="kv"><span>総合理解度</span><b class="num">' + Math.round(s.understanding * 100) + '<i>%</i></b></div>' +
     '<div class="kv"><span>クリア認定</span><b class="num">' + s.clearedCount + '<i>/' + s.topicCount + '</i></b></div>' +
     '<div class="kv"><span>連続正解</span><b class="num">' + s.currentMax + '<i>/' + target + '</i></b></div>' +
     '</div>';
@@ -2266,8 +2278,6 @@ function viewHomeMobile(s, weak, ds, target) {
     }
   });
   html += '</div>';
-  html += '<div class="tiny muted drillnote">内訳：仕訳' + ds.journal.total + '問／表の記入' + ds.table.total +
-    '問／伝票・金額算定・知識' + ds.knowledge.total + '問。クリア＝' + target + '回連続正解した論点の問題です。未クリア・誤答を優先して出題します。</div>';
 
   /* 弱点 TOP3（マークなし） */
   html += '<section class="weakcard"><div class="whead"><h2>弱点 TOP3</h2>' +
@@ -2297,7 +2307,6 @@ function viewHomeMobile(s, weak, ds, target) {
   });
   html += '</div>';
   html += '<div class="extrarow">' +
-    '<button class="chip" ' + navAttrs('home', 'random') + '>' + icn('shuffle', 'sm') + 'ランダム演習</button>' +
     '<button class="chip" ' + navAttrs('review', '') + '>' + icn('rotate', 'sm') + '間違い問題</button></div>';
 
   html += '<div class="tiny muted center" style="margin:18px 0 4px">' + footText() +
@@ -2310,8 +2319,7 @@ function viewHomeMobile(s, weak, ds, target) {
 function viewHomePC(s, weak, ds, target) {
   var acc = s.total ? Math.round(s.accuracy * 100) : 0;
   var html = '<div class="wrap homepc">';
-  html += '<div class="mhead"><div><h1>今日の学習</h1>' +
-    '<div class="msub">' + dateLabel() + ' ・ 今日 ' + todayCount() + '問 ・ 正答率 ' + (s.total ? acc + '%' : '—') + '</div></div></div>';
+  html += homeHeadHtml(false);
 
   /* 特訓メニュー（横3列・アイコンなし） */
   html += '<div class="sh"><h2>特訓メニュー</h2><span class="hint">1タップで開始</span></div>';
@@ -2351,7 +2359,6 @@ function viewHomePC(s, weak, ds, target) {
     '<div class="big">' + (s.total ? '<b class="num">' + acc + '</b><small>%</small>' : '<b class="empty">—</b>') + '</div>' +
     '<div class="bar"><i style="width:' + acc + '%"></i></div>' +
     '<div class="hm">' +
-    '<div class="row"><span class="k">総合理解度</span><span class="v num">' + Math.round(s.understanding * 100) + '<small>%</small></span></div>' +
     '<div class="row"><span class="k">クリア認定</span><span class="v num">' + s.clearedCount + '<small>/' + s.topicCount + '</small></span></div>' +
     '<div class="row"><span class="k">連続正解</span><span class="v num">' + s.currentMax + '<small>/' + target + '</small></span></div>' +
     '</div></section>';
@@ -2401,7 +2408,6 @@ function sideNavHtml() {
   html += '<div class="slab">MAIN MENU</div><nav>' +
     nv('home', 'ホーム', navAttrs('home', ''), ICN.home) +
     nv('chapters', '分野別学習', navAttrs('chapters', ''), ICN.book) +
-    nv('ch10', '【10】帳簿と伝票', navAttrs('ch10', ''), ICN.receipt) +
     nv('mock', '模擬試験', navAttrs('mock', ''), ICN.clock) +
     nv('analysis', '学習履歴・分析', navAttrs('analysis', ''), ICN.chart) + '</nav>';
   html += '<div class="slab">TOOLS</div><nav>' +
@@ -2437,10 +2443,9 @@ function viewChapters() {
   var st = BK.chapterStats(App.data, BANK);
   var html = appbar('分野別学習', '章・節・論点から選ぶ');
   html += '<div class="wrap">';
-  html += '<div class="card flat"><div class="row spread"><div class="row" style="gap:10px">' + icn('medal', 'lg') +
+  html += '<div class="card flat"><div class="row" style="gap:10px">' + icn('medal', 'lg') +
     '<div><div class="small muted">クリア認定</div>' +
-    '<div style="font-size:20px;font-weight:800">' + BK.summary(App.data).clearedCount + ' / ' + BK.summary(App.data).topicCount + ' 論点</div></div></div>' +
-    '<button class="btn sm ghost" data-act="nav" data-view="ch10">【10】帳簿と伝票</button></div></div>';
+    '<div style="font-size:20px;font-weight:800">' + BK.summary(App.data).clearedCount + ' / ' + BK.summary(App.data).topicCount + ' 論点</div></div></div></div>';
   html += '<div class="list cardlist" style="margin-top:10px">';
   st.forEach(function (c) {
     var pill = c.cleared === c.topicCount && c.topicCount ? 'ok' : (c.attempts ? 'warn' : '');
@@ -4161,32 +4166,22 @@ function viewAnalysis() {
   var topics = BK.topicStats(App.data, BANK);
   var filter = App.params.filter || 'weak';
   var target = BK.streakTarget(App.data);
-  var html = appbar('学習履歴・弱点分析', '正答率と理解度は別の指標です');
+  var html = appbar('学習履歴・弱点分析', '正答率・分野別・論点の状況');
 
   html += '<div class="wrap">';
-  html += '<div class="grid2">' +
+  html += '<div class="grid3">' +
     kpi(pct(s.accuracy), '総合正答率') +
-    kpi(Math.round(s.understanding * 100) + '%', '総合理解度') +
     kpi(pct(s.firstRate), '初見問題の正答率') +
     kpi(s.clearedCount + '/' + s.topicCount, 'クリア認定論点') +
-    '</div>';
-
-  html += '<div class="card" style="margin-top:12px"><h2 class="h2i">' + icn('chart', 'sm') + '理解度の内訳</h2>' +
-    '<div class="topicbar"><div class="t"><span>論点のクリア率</span><span>' + Math.round(s.clearRate * 100) + '%</span></div>' +
-    '<div class="bar"><i style="width:' + Math.round(s.clearRate * 100) + '%"></i></div></div>' +
-    '<div class="topicbar"><div class="t"><span>初見問題の正答率</span><span>' + Math.round(s.firstRate * 100) + '%</span></div>' +
-    '<div class="bar"><i style="width:' + Math.round(s.firstRate * 100) + '%"></i></div></div>' +
-    '<div class="topicbar"><div class="t"><span>模擬試験の平均得点率</span><span>' + (s.examRate == null ? '未受験' : Math.round(s.examRate * 100) + '%') + '</span></div>' +
-    '<div class="bar"><i style="width:' + Math.round((s.examRate || 0) * 100) + '%"></i></div></div>' +
-    '<div class="tiny muted" style="margin-top:8px">理解度＝クリア率50%＋初見正答率30%＋模試得点率20%（模試未受験のときは60%＋40%）。同じ問題の繰り返しで上がる正答率とは別に計算しています。</div>' +
     '</div>';
 
   html += '<div class="card"><h2 class="h2i">' + icn('target', 'sm') + '合格水準との比較</h2>' +
     '<div class="row spread"><div class="small">本試験の合格ライン 70点</div>' +
     '<span class="pill ' + (s.examRate != null && s.examRate >= 0.7 ? 'ok' : 'warn') + '">' +
     (s.examRate == null ? '模試未受験' : '模試平均 ' + Math.round(s.examRate * 100) + '点') + '</span></div>' +
-    '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(Math.min(1, (s.examRate || 0)) * 100) + '%"></i></div>' +
-    '<div class="tiny muted" style="margin-top:6px">模試を受けると、合格ラインとの距離がここに出ます。</div></div>';
+    (s.examRate == null ? '' :
+      '<div class="bar" style="margin-top:8px"><i style="width:' + Math.round(Math.min(1, s.examRate) * 100) + '%"></i></div>') +
+    '</div>';
 
   html += '<div class="card"><h2 class="h2i">' + icn('book', 'sm') + '分野別の習熟度</h2>';
   chs.forEach(function (c) {
@@ -4382,6 +4377,8 @@ function viewSettings() {
     '<button class="btn ghost" data-act="importData">読み込む</button>' +
     '</div>' +
     '<div class="tiny muted" style="margin-top:6px">現在：' + App.data.answers.length + '解答 / ' + Object.keys(App.data.topics).length + '論点 / ' + App.data.exams.length + '模試</div>' +
+    '<div class="hr"></div>' +
+    '<button class="btn danger" data-act="resetData">このユーザーの学習データを初期化</button>' +
     '</div>';
 
   html += '<div class="card"><h2 class="h2i">' + icn('shield', 'sm') + '管理者（問題の管理）</h2>' +
@@ -4390,14 +4387,6 @@ function viewSettings() {
     (App.admin ? '<button class="btn soft" style="margin-top:8px" data-act="nav" data-view="admin">問題管理画面へ</button>' : '') +
     '</div>';
 
-  html += '<div class="card"><h2 class="h2i">' + icn('info', 'sm') + 'このアプリについて</h2>' +
-    '<div class="small">収録 ' + BANK.questions.length + '問 / ' + BANK.exams.length + '回の予想模試。<br>' +
-    '問題は教科書（本試験対策 前半・後半）の論点と処理方法に沿って作成したオリジナル問題です。模試の構成はパーフェクト模試を参考にしています。</div>' +
-    '<div class="hr"></div>' +
-    '<div class="tiny muted">未実装（正直な表示）：Google／Appleログイン・クラウド同期は、外部APIキーが必要なため実装していません。現在は端末内のプロフィール切替＋JSON書き出し／読み込みで引き継ぎます。単一HTMLのためService Workerによるオフラインキャッシュも未対応です（Safariの「ホーム画面に追加」は可能）。</div>' +
-    '<div class="hr"></div>' +
-    '<button class="btn danger" data-act="resetData">このユーザーの学習データを初期化</button>' +
-    '</div>';
   html += '</div>';
   return html;
 }

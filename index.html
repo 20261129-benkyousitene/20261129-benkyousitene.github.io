@@ -107,6 +107,22 @@ p{margin:.4em 0}
 .menu .ico{font-size:17px}
 .menu .wide{grid-column:1/-1}
 
+/* ---------- 特訓メニュー（3本柱） ---------- */
+.drillcard{border-color:#cfe3da;background:linear-gradient(180deg,#f3faf7,#fff 70%)}
+.drills{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px}
+.drill{
+  display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px 9px;
+  background:#fff;border:1px solid #d8e6df;border-radius:12px;text-align:center;
+  box-shadow:0 1px 2px rgba(18,32,25,.05);min-height:104px;justify-content:flex-start
+}
+.drill:active{background:var(--brand-soft);transform:translateY(1px)}
+.drill .dico{font-size:19px;line-height:1.1}
+.drill .dname{font-weight:800;font-size:12.5px;line-height:1.2;color:var(--brand-ink);letter-spacing:-.01em}
+.drill .dnum{font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums}
+.drill .dbar{display:block;width:100%;height:5px;border-radius:999px;background:#e3ebe5;overflow:hidden;margin-top:3px}
+.drill .dbar>i{display:block;height:100%;background:var(--brand);border-radius:999px;min-width:0}
+.drill .dclr{font-size:10.5px;line-height:1.2;font-weight:700;color:var(--brand-ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+
 /* ---------- list rows ---------- */
 .list{display:flex;flex-direction:column}
 .item{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line);width:100%;text-align:left;background:none}
@@ -1295,6 +1311,65 @@ body.calcopen .pb-body{max-height:17vh}
     return picked;
   };
 
+  /* ---------- 特訓メニュー（3本柱） ----------
+     問題バンクの全問を、仕訳／表の記入／それ以外（知識・伝票・金額算定）の
+     どれか1つに必ず分類する。types は問題バンクの type と1対1で対応する。 */
+  BK.DRILLS = [
+    { key: 'journal', name: '仕訳特訓', icon: '✍', types: ['journal'], count: 10 },
+    { key: 'table', name: '表作成特訓', icon: '▦', types: ['grid'], count: 5 },
+    { key: 'knowledge', name: '知識・伝票特訓', icon: '🧾', types: ['voucher', 'calc', 'choice'], count: 10 }
+  ];
+
+  BK.drill = function (key) {
+    for (var i = 0; i < BK.DRILLS.length; i++) {
+      if (BK.DRILLS[i].key === key) return BK.DRILLS[i];
+    }
+    return null;
+  };
+
+  BK.drillOf = function (q) {
+    if (!q) return '';
+    for (var i = 0; i < BK.DRILLS.length; i++) {
+      if (BK.DRILLS[i].types.indexOf(q.type) >= 0) return BK.DRILLS[i].key;
+    }
+    return '';
+  };
+
+  BK.drillQuestions = function (bank, key) {
+    return (bank.questions || []).filter(function (q) { return BK.drillOf(q) === key; });
+  };
+
+  BK.buildDrill = function (key, data, bank, opts) {
+    opts = opts || {};
+    var def = BK.drill(key);
+    if (!def) return [];
+    var pool = BK.drillQuestions(bank, key);
+    var n = Math.min(opts.count || def.count || 10, pool.length);
+    return BK.weightedPick(bank, pool, n, data, { lastQid: opts.lastQid });
+  };
+
+  /* クリア＝その論点が5回連続正解でクリア認定済み。特訓ごとに、
+     クリア済み論点に属する問題が何問あるかで進捗を出す。 */
+  BK.drillStats = function (data, bank) {
+    var out = {};
+    var seen = {};
+    (data.answers || []).forEach(function (a) { seen[a.qid] = 1; });
+    BK.DRILLS.forEach(function (d) {
+      var pool = BK.drillQuestions(bank, d.key);
+      var cleared = pool.filter(function (q) {
+        var st = data.topics && data.topics[q.topic];
+        return !!(st && st.cleared);
+      }).length;
+      var attempted = pool.filter(function (q) { return !!seen[q.id]; }).length;
+      out[d.key] = {
+        key: d.key, name: d.name, total: pool.length,
+        cleared: cleared, attempted: attempted,
+        rate: pool.length ? cleared / pool.length : 0
+      };
+    });
+    return out;
+  };
+
   BK.sectionList = function (bank, ch) {
     var qs = bank.questions.filter(function (q) { return q.ch === ch; });
     var secs = {};
@@ -1548,6 +1623,27 @@ function viewHome() {
     '</div>' +
     (s.total === 0 ? '<div class="tiny" style="margin-top:10px;opacity:.9">まずは1問解いてみましょう。ホームの下から選べます。</div>' : '') +
     '</div>';
+
+  // 特訓メニュー（3本柱）
+  var ds = BK.drillStats(App.data, BANK);
+  var dtarget = BK.streakTarget(App.data);
+  html += '<div class="card drillcard"><div class="row spread"><h2>特訓メニュー</h2>' +
+    '<span class="tiny muted">1タップで開始</span></div>';
+  html += '<div class="drills">';
+  BK.DRILLS.forEach(function (d) {
+    var st = ds[d.key];
+    html += '<button class="drill" data-act="startDrill" data-drill="' + d.key + '" aria-label="' + esc(d.name) + ' ' + st.total + '問を開始">' +
+      '<span class="dico">' + d.icon + '</span>' +
+      '<span class="dname">' + esc(d.name) + '</span>' +
+      '<span class="dnum">' + st.total + '問</span>' +
+      '<span class="dbar"><i style="width:' + Math.round(st.rate * 100) + '%"></i></span>' +
+      '<span class="dclr">クリア ' + st.cleared + '/' + st.total + '</span></button>';
+  });
+  html += '</div>';
+  html += '<div class="tiny muted" style="margin-top:9px;line-height:1.5">内訳：仕訳' + ds.journal.total + '問／表の記入' +
+    ds.table.total + '問／伝票・金額算定・知識' + ds.knowledge.total + '問。クリア＝' + dtarget +
+    '回連続正解した論点の問題です。未クリア・誤答を優先して出題します。</div>';
+  html += '</div>';
 
   // 弱点TOP3
   html += '<div class="card"><div class="row spread"><h2>弱点 TOP3</h2>' +
@@ -1865,6 +1961,14 @@ function startCh10(tableOnly) {
   var qs = BANK.questions.filter(function (q) { return q.ch === '10' && (!tableOnly || q.type === 'grid'); });
   var picked = BK.weightedPick(BANK, qs, Math.min(12, qs.length), App.data, {});
   newSession(picked.map(function (q) { return { q: q }; }), { mode: 'chapter', title: tableOnly ? '第10章 表の記入' : '第10章 帳簿と伝票' });
+}
+
+function startDrill(key) {
+  var def = BK.drill(key);
+  if (!def) return;
+  var picked = BK.buildDrill(key, App.data, BANK, {});
+  if (!picked.length) { toast('この特訓に出題できる問題がありません'); return; }
+  newSession(picked.map(function (q) { return { q: q }; }), { mode: 'drill_' + key, title: def.name });
 }
 
 function startWrongSet() {
@@ -2889,6 +2993,18 @@ function viewReport() {
     '<div class="small muted">' + r.ok + ' / ' + r.total + '問正解 ・ ' + Math.round(r.ms / 60000) + '分' + (r.timeup ? '（時間切れ）' : '') + '</div>' +
     (r.cleared && r.cleared.length ? '<div class="warnbox" style="margin-top:10px;text-align:left">🎉 クリア認定：' + r.cleared.map(esc).join('、') + '</div>' : '') +
     '</div>';
+  // 特訓のクリア進捗
+  if (r.mode && r.mode.indexOf('drill_') === 0) {
+    var dk = r.mode.slice(6);
+    var dst = BK.drillStats(App.data, BANK)[dk];
+    if (dst) {
+      html += '<div class="card"><div class="row spread"><h2>' + esc(dst.name) + '</h2>' +
+        '<span class="pill ' + (dst.cleared === dst.total ? 'ok' : '') + '">クリア ' + dst.cleared + '/' + dst.total + '問</span></div>' +
+        '<div class="bar" style="margin:8px 0"><i style="width:' + Math.round(dst.rate * 100) + '%"></i></div>' +
+        '<div class="small muted">クリア＝' + BK.streakTarget(App.data) + '回連続正解した論点の問題 ・ 出題済み ' + dst.attempted + '問</div>' +
+        '<button class="btn soft sm" style="margin-top:10px" data-act="startDrill" data-drill="' + dk + '">続けてもう1セット</button></div>';
+    }
+  }
   html += '<div class="card"><h2>問題ごとの結果</h2><div class="list">';
   r.items.forEach(function (it) {
     var a = r.answers[it.q.id];
@@ -3525,6 +3641,7 @@ function onClick(e) {
     case 'startChapter': startChapter(el.getAttribute('data-ch')); return;
     case 'startCh10': startCh10(false); return;
     case 'startCh10Table': startCh10(true); return;
+    case 'startDrill': startDrill(el.getAttribute('data-drill')); return;
     case 'startMode': startMode(el.getAttribute('data-mode')); return;
     case 'startQ': startSingle(el.getAttribute('data-qid')); return;
     case 'startWrongSet': startWrongSet(); return;

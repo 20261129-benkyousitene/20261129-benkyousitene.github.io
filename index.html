@@ -4440,7 +4440,12 @@ function viewSettings() {
 
 /* ---------- 管理者 ---------- */
 function viewAdmin() {
-  if (!App.admin) return appbar('管理者') + '<div class="wrap"><div class="card">管理者モードではありません。</div></div>';
+  if (!App.admin) return appbar('管理者') + '<div class="wrap"><div class="card">' +
+    '<div class="small muted">管理者モードではありません。パスワードを入力すると問題管理画面に入れます（初期値：boki-admin）。</div>' +
+    '<div class="field" style="margin-top:10px"><label>パスワード</label>' +
+    '<input type="password" id="adminpass" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>' +
+    '<div class="btnrow" style="margin-top:10px"><button class="btn" data-act="doAdminLogin">入る</button></div>' +
+    '</div></div>';
   var q = App.params.q || '';
   var ch = App.params.ch || 'all';
   var list = BANK.questions.filter(function (x) {
@@ -4536,7 +4541,15 @@ function onClick(e) {
     case 'nav': {
       var mode = el.getAttribute('data-mode');
       if (mode === 'exam_prep' || mode === 'random' || mode === 'test') { startMode(mode); return; }
-      go(el.getAttribute('data-view')); return;
+      var target = el.getAttribute('data-view');
+      var needLogin = (target === 'admin' && !App.admin);
+      go(target);
+      /* 未ログインで「管理者」を押したら、そのままパスワード欄へ入力できる状態にする */
+      if (needLogin) {
+        var ai = $('#adminpass');
+        if (ai) { try { ai.focus(); } catch (e) { } }
+      }
+      return;
     }
     case 'goHome': stopTimer(); App.stack = []; go('home'); return;
     case 'profile': profileSheet(); return;
@@ -4860,8 +4873,11 @@ function importQuestionSheet() {
 
 function adminLoginSheet() {
   var body = '<div class="small muted">管理者パスワードを入力してください（初期値：boki-admin）。</div>' +
-    '<div class="field" style="margin-top:10px"><label>パスワード</label><input type="password" id="adminpass" autocomplete="off"></div>';
+    '<div class="field" style="margin-top:10px"><label>パスワード</label>' +
+    '<input type="password" id="adminpass" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></div>';
   showSheet('管理者モード', body, '<button class="btn" data-act="doAdminLogin">入る</button>');
+  var inp = $('#adminpass');
+  if (inp) { try { inp.focus(); } catch (e) { } }
 }
 
 function startMode(mode) {
@@ -4964,9 +4980,11 @@ function boot() {
         toast(qs.length + '問を読み込みました'); render();
       } catch (err) { alert('読み込めません：' + err.message); }
     } else if (act === 'doAdminLogin') {
-      var pass = ($('#adminpass') || {}).value || '';
-      var saved = BK.store.get('adminPass', 'boki-admin');
-      if (pass === saved) {
+      var scope = (el.closest && (el.closest('.sheet') || el.closest('.wrap'))) || document;
+      var inp = scope.querySelector('#adminpass') || $('#adminpass');
+      var pass = String(((inp || {}).value || '')).trim();
+      var saved = String(BK.store.get('adminPass', 'boki-admin')).trim();
+      if (pass && pass === saved) {
         BK.store.set('admin', true); App.admin = true;
         var sh3 = el.closest('.sheet'); if (sh3) sh3.remove();
         toast('管理者モードに入りました'); go('admin');
@@ -4976,7 +4994,16 @@ function boot() {
     }
   });
 
-
+  /* Enterキーでも管理者ログイン（PC・シート・カード内のパスワード欄） */
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.keyCode !== 13) return;
+    var t = e.target;
+    if (!t || t.id !== 'adminpass') return;
+    e.preventDefault();
+    var sc = (t.closest && (t.closest('.sheet') || t.closest('.wrap'))) || document;
+    var btn = sc.querySelector('[data-act="doAdminLogin"]');
+    if (btn) btn.click();
+  });
 
   // PC/iPhoneの幅を行き来したらホームだけ組み直す（1000pxの境目）
   if (window.matchMedia) {

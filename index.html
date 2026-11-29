@@ -799,7 +799,8 @@ body.calcopen .pb-body{max-height:17vh}
     return (names.join(' ') + ' / ' + (m.group ? m.group + ' ' : '') + m.label).trim();
   }
   function gradeGrid(q, resp) {
-    var cellsOut = [], total = 0, good = 0;
+    var cellsOut = [], total = 0, good = 0, neg = 0;
+    var isPick = !!(q.table && q.table.check);
     eachInputCell(q, function (ri, ci, cell, cells, off) {
       var rowLabel = '';
       cells.forEach(function (v) { if (typeof v === 'string' && v) rowLabel += v + ' '; });
@@ -812,12 +813,20 @@ body.calcopen .pb-body{max-height:17vh}
         userArr.push(resp ? resp[key] : '');
       }
       if (isChk) {
-        /* 補助簿のチェック表：✓なら1、空欄なら0で比べる */
+        /* 補助簿のチェック表：✓なら1、空欄なら0で比べる。
+           採点は「正解の✓を拾えた数 − 余計な✓の数」を正解の✓の総数で割る
+           （何もチェックしなかった回答が部分点にならないようにする）。 */
         var uv0 = userArr[0];
         var y0 = (uv0 == null ? '' : String(uv0)) === '1' ? 1 : 0;
         var c0 = Number(ansArr[0]) ? 1 : 0;
         var ok0 = y0 === c0;
-        total++; if (ok0) good++;
+        if (isPick) {
+          if (c0) { total++; if (y0 === 1) good++; }
+          else if (y0) { neg++; }
+          ok0 = c0 ? (y0 === 1) : (y0 === 0);
+        } else {
+          total++; if (ok0) good++;
+        }
         cellsOut.push({ label: gridLabel(q, ri, ci), row: rowLabel, y: y0 ? '✓' : '（なし）',
           c: c0 ? '✓' : '（なし）', ok: ok0, text: true, chk: true });
         return;
@@ -844,6 +853,10 @@ body.calcopen .pb-body{max-height:17vh}
         });
       }
     });
+    if (isPick) {
+      var ratio = total ? Math.max(0, good - neg) / total : 0;
+      return { ok: total > 0 && ratio === 1, ratio: ratio, cells: cellsOut, extra: [] };
+    }
     return { ok: good === total && total > 0, ratio: total ? good / total : 0, cells: cellsOut, extra: [] };
   }
 

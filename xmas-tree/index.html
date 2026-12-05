@@ -1064,7 +1064,7 @@ function buildFrame(now){
       glowInst[go+4]=skR[idx]/255;
       glowInst[go+5]=skG[idx]/255;
       glowInst[go+6]=skB[idx]/255;
-      glowInst[go+7]=0.30*glw*skA[idx];
+      glowInst[go+7]=0.30*glw*skA[idx]*(1-0.55*morph);
       go+=8;
     }
   }

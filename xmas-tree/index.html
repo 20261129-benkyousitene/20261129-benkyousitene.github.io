@@ -2942,6 +2942,25 @@ var qrcode = function() {
     }
   }
 
+  /* ---------- cached radial sprite per colour ---------- */
+  var spriteCache = {};
+  function spriteFor(rgb){
+    var key = (rgb[0]|0) + "," + (rgb[1]|0) + "," + (rgb[2]|0);
+    var s = spriteCache[key];
+    if (s) return s;
+    s = document.createElement("canvas");
+    s.width = s.height = 64;
+    var g = s.getContext("2d");
+    var grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, "rgba(" + key + ",1)");
+    grd.addColorStop(0.42, "rgba(" + key + ",0.42)");
+    grd.addColorStop(1, "rgba(" + key + ",0)");
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 64, 64);
+    spriteCache[key] = s;
+    return s;
+  }
+
   /* ---------- background snow ---------- */
   function makeSnow(){
     snow.length = 0;
@@ -3025,8 +3044,7 @@ var qrcode = function() {
     var dx = originX - 18, dy = originY - 18;
     ctx.drawImage(treeLayer, dx, dy, treeLayer.width / DPR, treeLayer.height / DPR);
 
-    /* twinkle overlay */
-    var acc = accentRGB();
+    /* twinkle overlay (cached sprites: cheap on mobile GPUs) */
     ctx.save();
     ctx.globalCompositeOperation = "lighter";
     for (var j = 0; j < twinkles.length; j++){
@@ -3035,13 +3053,8 @@ var qrcode = function() {
       if (pulse < 0.35) continue;
       var alpha = (pulse - 0.35) / 0.65;
       var rad = cellW * (0.35 + 0.85 * alpha);
-      var g2 = ctx.createRadialGradient(tw.x + dx, tw.y + dy, 0, tw.x + dx, tw.y + dy, rad);
-      g2.addColorStop(0, "rgba(" + (tw.rgb[0]|0) + "," + (tw.rgb[1]|0) + "," + (tw.rgb[2]|0) + "," + (0.85 * alpha).toFixed(3) + ")");
-      g2.addColorStop(1, "rgba(" + (tw.rgb[0]|0) + "," + (tw.rgb[1]|0) + "," + (tw.rgb[2]|0) + ",0)");
-      ctx.fillStyle = g2;
-      ctx.beginPath();
-      ctx.arc(tw.x + dx, tw.y + dy, rad, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = 0.85 * alpha;
+      ctx.drawImage(spriteFor(tw.rgb), tw.x + dx - rad, tw.y + dy - rad, rad * 2, rad * 2);
     }
     ctx.restore();
   }

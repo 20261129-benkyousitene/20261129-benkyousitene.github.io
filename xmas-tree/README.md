@@ -1,33 +1,19 @@
 # XMAS TREE
 
-A real-time 3D Christmas tree that morphs into a QR code when you tap it.
+A real-time 3D Christmas tree made of ASCII dots that turns into a QR code when you tap it.
 
-- `index.html` — the whole site, self-contained (three.js r158 and
-  qrcode-generator are inlined at build time; the page makes no network request).
-- **3D scene**: a six-tier fir built from scalloped cone skirts plus ~1,600
-  needle sprigs, a wide wine-bordeaux ribbon spiralling around the tree with a
-  bow, four silver mallows tucked under the ribbon, a large pointed gold star,
-  and ~55 hanging ornaments (baubles, Santa, reindeer, gingerbread man, bells,
-  gifts, mittens, boots, wreath, candy cane) plus LED lights and presents.
-  Everything is lit by real lights (key / rim / fill / hemisphere / star point)
-  with a PMREM environment, so the shading, highlights and depth come from
-  normals and light rather than from painted gradients.
-- **Interaction**: the tree turns slowly on its own; drag (mouse or touch) to
-  rotate it 360° and to tilt the camera, then it eases back into the idle spin.
-- **Tap → QR**: the tree dissolves into ~2,700 coloured particles that fly and
-  settle into the QR module grid. There is **no white card** — the QR is drawn
-  as bright tiles in the tree's own colours (mint, silver, gold, rose, cyan,
-  pink) on the black night sky, which doubles as the quiet zone. Tap again to
-  rebuild the tree.
-- **QR target**: `https://maps.app.goo.gl/uaoZJqQ4v68icHpUA?g_st=ic`
-  (33×33 modules, ECC M, 4-module quiet zone). Verified by decoding the rendered
-  canvas with zxing-cpp (inverted) and OpenCV.
-- Background: falling six-armed snow crystals on a 2D canvas; they are kept out
-  of the QR area so the quiet zone stays clean.
-
-Build: `python3 build.py` (inlines `vendor/three.min.js` and
-`vendor/qrcode-generator.js` into `index.html`).
-
-Libraries: [three.js](https://threejs.org) (MIT) and
-[qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by
-Kazuhiko Arase (MIT).
+- `index.html` — the whole site, self-contained (no network requests at all).
+- **Scene**: one wide cone of foliage drawn as ~49,000 depth-sorted ASCII dots, an inner shell
+  for the dive, five silver tinsel garlands, four wine-red satin drapes that wind around the
+  tree in big soft waves (four deep, heavy sags per turn), 14 gold bells, 33 vivid round
+  baubles hung in front of the drapes, Santa / reindeer / mitten motifs, gift boxes, light
+  strings, presents on the ground and a star pinned to the apex.
+- **Camera**: a true 3D camera (eye / forward / right / up plus a focal length). Drag to spin
+  the tree, and it eases back into a slow idle turn.
+- **Magic air**: slow-drifting motes with breathing envelopes, faint ribbons of light that
+  circle the tree and fade in and out, and a softly breathing aura behind the tree.
+- **Tap → QR**: the camera rises to a top-down view that keeps the whole tree top and its star
+  in frame, then dives through the apex into the dark inside of the tree, where the QR code
+  (mint modules on black, gold finder patterns, no white card) is drawn on a horizontal plane.
+  Tap again to fly back out. The code points to https://maps.app.goo.gl/uaoZJqQ4v68icHpUA?g_st=ic
+- Source of truth and design notes live with the author; this repository only hosts the build.

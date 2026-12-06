@@ -925,7 +925,7 @@ var STAR_I0=0, STAR_I1=0, STAR_HW=1.00, STAR_HH=1.08, STAR_BASE=0.30, STAR_TH=0.
     /* star-local (x, y, z) -> tree-local, rotated a quarter turn about Y */
     function put(x,y,z,nx,ny,nz,glow,sz,heat,r,g,b){
       var X, Z, NX, NZ;
-      if(quarter){ X=z; Z=-x; NX=nz; NZ=-nx; } else { X=x; Z=z; NX=nx; NZ=nz; }
+      if(quarter){ var q=0.90; X=q*z; Z=-q*x; NX=nz; NZ=-nx; } else { X=x; Z=z; NX=nx; NZ=nz; }
       P(X, APEX_Y+STAR_BASE+y, Z, NX, ny, NZ, M_STAR, r, g, b, glow, 1.0, sz, heat, 0, quarter, 1);
     }
     /* ---- the two faces ---- */

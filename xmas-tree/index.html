@@ -39,7 +39,7 @@
     background:rgba(10,10,12,.82); border:1px solid rgba(214,180,110,.30);
     box-shadow:0 8px 24px rgba(0,0,0,.6); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
     color:#e9e6df; font-size:14px; letter-spacing:.01em; white-space:nowrap;
-    max-width:calc(100% - 36px); cursor:pointer; transition:border-color .4s, background .4s;
+    max-width:calc(100% - 36px); cursor:pointer; transition:border-color .4s, background .4s, opacity .4s;
   }
   #pill .tri{
     width:0; height:0; border-left:9px solid #57e6a4; border-top:6px solid transparent; border-bottom:6px solid transparent;
@@ -48,6 +48,7 @@
   }
   body.qr #pill .tri{ border:none; width:13px; height:13px; border-radius:50%; background:#e6c06a;
     box-shadow:0 0 8px rgba(230,192,106,.6); animation:none; }
+  body.flying #pill{ opacity:.35; }
   @keyframes pulse{ 0%,100%{opacity:.55; transform:scale(.9);} 50%{opacity:1; transform:scale(1.05);} }
   #pillText{ overflow:hidden; text-overflow:ellipsis; }
   #fallback{ display:none; position:absolute; inset:0; z-index:9; align-items:center; justify-content:center;
@@ -90,14 +91,16 @@ function lerp(a,b,t){ return a+(b-a)*t; }
 var _s=987654321>>>0;
 function rnd(){ _s=(_s*1664525+1013904223)>>>0; return _s/4294967296; }
 
+var TARGET_URL='https://maps.app.goo.gl/uaoZJqQ4v68icHpUA?g_st=ic';
+
 /* ============================================================ ASCII atlas */
 var GLYPHS=":.~-+*o0xNOX=?23@#%&WM$8R/\\<>SA|";
 var GI={};
 for(var _i=0;_i<GLYPHS.length;_i++) GI[GLYPHS.charAt(_i)]=_i;
-var RAMP=[0,1,2,3,4,5,6,7,8];
+var ATLAS_COLS=GLYPHS.length+1;
+var SOLID=GLYPHS.length;              /* last column of every row is a full white block */
 
-var LEVELS=[];
-for(var _l=0;_l<16;_l++) LEVELS.push(Math.round(8*Math.pow(1.13,_l)));
+var LEVELS=[4,5,6,7,8,9,10,11,12,13,15,17,19,22,25,29,34,40,47,55];
 
 var FONT_STACK='"Liberation Mono","Menlo","SF Mono","DejaVu Sans Mono",monospace';
 var atlasCanvas=null, atlasRows=[], UV=null;
@@ -114,7 +117,7 @@ function buildAtlas(){
     var chh=Math.ceil(L*1.16)+2;
     rows.push({L:L,cw:cw,ch:chh,y:yCur,font:font});
     yCur+=chh+2;
-    if(cw*GLYPHS.length>atlasW) atlasW=cw*GLYPHS.length;
+    if(cw*ATLAS_COLS>atlasW) atlasW=cw*ATLAS_COLS;
   }
   atlasW=Math.ceil(atlasW)+2;
   var cv=document.createElement('canvas');
@@ -129,14 +132,16 @@ function buildAtlas(){
     for(var k=0;k<GLYPHS.length;k++){
       c.fillText(GLYPHS.charAt(k), k*R.cw+R.cw*0.5, R.y+R.ch*0.80);
     }
+    /* solid block cell (full rectangle) */
+    c.fillRect(GLYPHS.length*R.cw, R.y, R.cw, R.ch);
   }
   atlasCanvas=cv; atlasRows=rows;
-  var uv=new Float32Array(rows.length*GLYPHS.length*4);
+  var uv=new Float32Array(rows.length*ATLAS_COLS*4);
   for(var r2=0;r2<rows.length;r2++){
     var RR=rows[r2];
-    for(var k2=0;k2<GLYPHS.length;k2++){
+    for(var k2=0;k2<ATLAS_COLS;k2++){
       var x0=k2*RR.cw, y0=RR.y, x1=x0+RR.cw, y1=y0+RR.ch;
-      var o=(r2*GLYPHS.length+k2)*4;
+      var o=(r2*ATLAS_COLS+k2)*4;
       uv[o]  = x0/cv.width;
       uv[o+1]= 1-y1/cv.height;
       uv[o+2]= x1/cv.width;
@@ -145,7 +150,8 @@ function buildAtlas(){
   }
   UV=uv;
 }
-buildAtlas(); window.__atlas=atlasCanvas;
+buildAtlas();
+window.__atlas=atlasCanvas;
 
 var LUT=new Uint8Array(256);
 for(var _p=0;_p<256;_p++){
@@ -154,10 +160,10 @@ for(var _p=0;_p<256;_p++){
   LUT[_p]=best;
 }
 
-/* ============================================================ scene (approved pattern B) */
-var ROW=0.062;              // world per text row (cell 7x8)
-var COL=ROW*7/8;            // world per text column
-var TOP=48, BOT=186;        // grid rows
+/* ============================================================ scene constants */
+var ROW=0.062;              /* world per text row (cell 7x8) */
+var COL=ROW*7/8;            /* world per text column */
+var TOP=48, BOT=186;        /* grid rows */
 var MAXHW=84;
 
 function halfW(gy){
@@ -174,20 +180,30 @@ function thetaFor(offCells, gy){
   return Math.asin(clamp(offCells/hw,-1,1));
 }
 
-var pX=[],pY=[],pZ=[],nX=[],nY=[],nZ=[],pCH=[],pR=[],pG=[],pB=[],pGLOW=[],pLIT=[],pSZ=[],pTL=[];
-function P(x,y,z,nx,ny,nz,ch,r,g,b,glow,lit,sz,tl){
+function gi(ch){ var v=GI[ch]; return v==null?0:v; }
+
+/* material ids */
+var M_LIT=0, M_LEAF=1, M_EMIT=2, M_STAR=3;
+
+var pX=[],pY=[],pZ=[],pNX=[],pNY=[],pNZ=[];
+var pMAT=[],pR=[],pG=[],pB=[],pGLOW=[],pTL=[],pSZ=[],pSPEC=[],pRIM=[],pCH=[],pPH=[],pWD=[];
+
+function P(x,y,z,nx,ny,nz,mat,r,g,b,glow,tl,sz,spec,rim,ch,wide){
   pX.push(x);pY.push(y);pZ.push(z);
-  nX.push(nx);nY.push(ny);nZ.push(nz);
-  pCH.push(ch); pR.push(r);pG.push(g);pB.push(b);
-  pGLOW.push(glow||0); pLIT.push(lit||0); pSZ.push(sz==null?1:sz); pTL.push(tl==null?1:tl);
+  pNX.push(nx);pNY.push(ny);pNZ.push(nz);
+  pMAT.push(mat); pR.push(r);pG.push(g);pB.push(b);
+  pGLOW.push(glow||0); pTL.push(tl==null?1:tl); pSZ.push(sz==null?1:sz);
+  pSPEC.push(spec||0); pRIM.push(rim||0);
+  pCH.push(ch==null?0:ch); pPH.push(rnd()*6.283);
+  pWD.push(wide==null?1:wide);
 }
 
-/* ---- 1. foliage : one wide cone, 360 ---- */
+/* ---- 1. foliage : one wide cone, 360° ---- */
 (function(){
   for(var gy=TOP; gy<=BOT; gy++){
     var hw=halfW(gy);
     if(hw<0.8) continue;
-    var n=Math.max(8,Math.round(2*Math.PI*hw/2.45));
+    var n=Math.max(8,Math.round(2*Math.PI*hw/2.40));
     for(var a=0;a<n;a++){
       var th=(a/n)*2*Math.PI + gy*0.37;
       var ruf=1+0.010*Math.sin(th*9+gy*0.55);
@@ -195,71 +211,110 @@ function P(x,y,z,nx,ny,nz,ch,r,g,b,glow,lit,sz,tl){
       var x=Math.sin(th)*rC*COL, z=Math.cos(th)*rC*COL;
       var y=yOf(gy)+(rnd()-0.5)*ROW*0.55;
       var gxCell=rC*Math.sin(th);
-      var bough=0.82+0.22*Math.sin(gxCell*0.45+gy*0.65);
-      P(x,y,z, Math.sin(th),0.30,Math.cos(th), 255, 0,0,0, 0, 0, 1, bough);
+      var bough=0.86+0.20*Math.sin(gxCell*0.45+gy*0.65);
+      P(x,y,z, Math.sin(th),0.34,Math.cos(th), M_LEAF, 0,0,0, 0, 1, 1, 0, 0, bough);
     }
   }
 })();
 
-/* ---- 2. five silver garlands (lower-left -> upper-right, under the wine ribbon) ---- */
+/* ---- 1b. interior shell (only visible from inside, gives the dive its walls) ---- */
+(function(){
+  for(var gy=TOP+7; gy<=BOT-2; gy+=2){
+    var hw=halfW(gy);
+    if(hw<2.0) continue;
+    var n=Math.max(6,Math.round(2*Math.PI*hw/5.0));
+    for(var a=0;a<n;a+=1){
+      var th=(a/n)*2*Math.PI + gy*0.37 + 0.3;
+      var rC=hw*0.9;
+      var x=Math.sin(th)*rC*COL, z=Math.cos(th)*rC*COL;
+      var y=yOf(gy);
+      var b=0.7+0.3*Math.sin(gy*0.9+th*3.0);
+      P(x,y,z, -Math.sin(th),0.16,-Math.cos(th), M_LIT,
+        14, 96, 60, 0, 0.55+0.45*b, 1.05, 0, 0.25);
+    }
+  }
+})();
+
+/* ---- 2. five silver garlands (tinsel rope: three solid strands, travelling glint) ---- */
 (function(){
   var BANDS=[[0.27,0.20],[0.42,0.34],[0.58,0.49],[0.74,0.65],[0.90,0.81]];
   for(var b=0;b<BANDS.length;b++){
     var gyL=TOP+BANDS[b][0]*(BOT-TOP);
     var gyR=TOP+BANDS[b][1]*(BOT-TOP);
-    var steps=Math.max(70,Math.round(2*Math.PI*MAXHW/2.4));
+    var steps=Math.max(90,Math.round(2*Math.PI*MAXHW/1.95));
     for(var s=0;s<steps;s++){
       var th=s/steps*2*Math.PI;
       var t=(Math.sin(th)+1)*0.5;
       var gy=gyR*(1-t)+gyL*t+5.5*Math.sin(t*Math.PI);
-      for(var d=0;d<2;d++){
-        var dy=(d===0)?-1.1:1.1;
-        var r=(halfW(gy+dy)*1.008+1.8)*COL;
+      var twist=0.5+0.5*Math.sin(s*0.52+b*1.7);
+      var glint=Math.pow(twist,3.0);
+      for(var d=0;d<3;d++){
+        var dy=(d-1)*1.45;
+        var r=(halfW(gy+dy)*1.012+1.9)*COL;
         var y=yOf(gy+dy);
-        var ctr=(d===0);
-        var spark=0.88+0.12*Math.sin(s*0.5+d);
-        P(Math.sin(th)*r,y,Math.cos(th)*r,Math.sin(th),0.2,Math.cos(th),
-          ctr?5:8, ctr?240:Math.round(186*spark), ctr?246:Math.round(202*spark), ctr?255:Math.round(228*spark),
-          ctr?(rnd()<0.25?0.12:0):0, 1.0, 1.3);
+        /* metal: dark lower strand, bright upper strand, glint sweeping along the rope */
+        var base=(d===0)?1.0:((d===1)?0.74:0.48);
+        var lum=base*(0.80+0.24*glint)+0.26*glint;
+        var cr=Math.round(Math.min(255,108*lum+34*glint));
+        var cg=Math.round(Math.min(255,120*lum+36*glint));
+        var cb=Math.round(Math.min(255,142*lum+40*glint));
+        P(Math.sin(th)*r,y,Math.cos(th)*r, Math.sin(th),0.18,Math.cos(th), M_LIT,
+          cr,cg,cb, glint>0.60?0.16*glint:0, 1.0, 1.12, 0.55, 0.6, SOLID, 2.4);
+      }
+      /* tinsel sparkles on top of the rope */
+      if((s%6)===((b*3)%6)){
+        var r2=(halfW(gy)*1.02+2.0)*COL;
+        P(Math.sin(th)*r2,yOf(gy)+0.05,Math.cos(th)*r2, Math.sin(th),0.2,Math.cos(th), M_EMIT,
+          255,255,255, 0.62, 1.0, 1.15, 0, 0, gi('*'));
       }
     }
   }
 })();
 
-/* ---- 3. five wine-red ribbons (left->right, over the silver) ---- */
+/* ---- 3. five wine-red ribbons (rounded satin band with fold + gloss) ---- */
 var BOWS=[];
 (function(){
   var US=[0.15,0.30,0.46,0.62,0.78];
   for(var i=0;i<US.length;i++){
     var gy0=TOP+US[i]*(BOT-TOP);
-    var halfH=(i===0)?4:((i<3)?5:6);
-    var steps=Math.max(85,Math.round(2*Math.PI*MAXHW/3.30));
+    var halfH=(i===0)?3:((i<3)?4:5);
+    var steps=Math.max(90,Math.round(2*Math.PI*MAXHW/3.10));
     for(var s=0;s<steps;s++){
       var th=s/steps*2*Math.PI;
       var t=(Math.sin(th)+1)*0.5;
       var hwHere=halfW(gy0);
       var sag=(0.045*(hwHere*2))*Math.sin(t*Math.PI);
       var gy=gy0+sag;
-      var fold=0.86+0.14*Math.sin(t*16.0);
-      var cyl=Math.sin(t*Math.PI)*0.35+0.74;
+      var fold=0.78+0.22*Math.sin(t*13.0+i*1.3);
+      var cyl=Math.sin(t*Math.PI)*0.22+0.86;
       for(var dy=-halfH;dy<=halfH;dy++){
         var dist=Math.abs(dy)/(halfH+0.2);
-        var r=(halfW(gy+dy*0.92)*1.015+2.8)*COL;
+        var r=(halfW(gy+dy*0.92)*1.020+2.9)*COL;
         var y=yOf(gy+dy*0.92);
-        var cr,cg,cb,gl;
-        if(dist<0.15){ cr=255*fold*cyl; cg=118*fold*cyl; cb=152*fold*cyl; gl=(rnd()<0.4?0.20:0); }
-        else if(dist<0.74){ cr=206*fold*cyl; cg=30*fold*cyl; cb=72*fold*cyl; gl=0; }
-        else { cr=148*fold*cyl; cg=16*fold*cyl; cb=46*fold*cyl; gl=0; }
-        P(Math.sin(th)*r,y,Math.cos(th)*r,Math.sin(th),0.2,Math.cos(th),
-          (dist<0.15?gi('='):(dist<0.74?gi('#'):gi('*'))), Math.min(255,cr),Math.min(255,cg),Math.min(255,cb), gl, 1.0, 1.30);
+        var cr,cg,cb,gl=0;
+        if(dist<0.13){        cr=228;cg=104;cb=126; gl=0.05; }
+        else if(dist<0.30){   cr=198;cg=46;cb=78;  gl=0.01; }
+        else if(dist<0.50){   cr=170;cg=26;cb=58;  }
+        else if(dist<0.70){   cr=142;cg=18;cb=48;  }
+        else if(dist<0.87){   cr=112;cg=12;cb=40;  }
+        else {                cr=78;cg=7;cb=28;   }
+        var m2=fold*cyl;
+        P(Math.sin(th)*r,y,Math.cos(th)*r, Math.sin(th),0.2,Math.cos(th), M_LIT,
+          Math.round(Math.min(255,cr*m2)),Math.round(Math.min(255,cg*m2)),Math.round(Math.min(255,cb*m2)),
+          gl, 1.0, 1.0, 0.22, 0.45, SOLID, 2.75);
+      }
+      /* satin glints riding on the crown */
+      if((s%5)===((i*2)%5)){
+        var rc=(halfW(gy)*1.022+2.9)*COL;
+        P(Math.sin(th)*rc,yOf(gy)+0.10,Math.cos(th)*rc, Math.sin(th),0.2,Math.cos(th), M_EMIT,
+          255,214,222, 0.55, 1.0, 1.35, 0, 0, gi('*'));
       }
     }
   }
 })();
 
 /* ---- motif helper (flat ASCII art on the tree surface) ---- */
-function gi(ch){ var v=GI[ch]; return v==null?0:v; }
-function addMotif(theta, gy, art, scale, zPush){
+function addMotif(theta, gy, art, scale, zPush, plate){
   scale=scale||1; zPush=(zPush==null)?0.05:zPush;
   var hw=halfW(gy);
   if(hw<1) hw=1;
@@ -270,6 +325,22 @@ function addMotif(theta, gy, art, scale, zPush){
   var nx=Math.sin(theta), nz=Math.cos(theta), ny=0.10;
   var rows=art.r.length, maxLen=0;
   for(var i=0;i<rows;i++) if(art.r[i].length>maxLen) maxLen=art.r[i].length;
+  var cellW=COL*scale, cellH=ROW*scale;
+  /* dark plate: only under the artwork cells, so the ornament reads clean against the green */
+  if(plate){
+    for(var py=0;py<rows;py++){
+      var pline=art.r[py];
+      var poff=(maxLen-pline.length)/2;
+      for(var px=0;px<pline.length;px++){
+        var mk=pline.charAt(px);
+        if(mk===' '||!art.m[mk]) continue;
+        var lx0=(px+poff-(maxLen-1)/2)*cellW;
+        var ly0=-(py-(rows-1)/2)*cellH;
+        P(cx+tx*lx0+nx*(zPush-0.075), cy+ly0+ny*(zPush-0.075), cz+tz*lx0+nz*(zPush-0.075),
+          nx,ny,nz, M_LIT, 10,16,22, 0, 0.42, 0.98*scale, 0, 0, SOLID);
+      }
+    }
+  }
   for(var i2=0;i2<rows;i2++){
     var line=art.r[i2];
     var off=(maxLen-line.length)/2;
@@ -278,10 +349,10 @@ function addMotif(theta, gy, art, scale, zPush){
       if(k===' ') continue;
       var m=art.m[k];
       if(!m) continue;
-      var lx=(j+off-(maxLen-1)/2)*COL*scale;
-      var ly=-(i2-(rows-1)/2)*ROW*scale;
+      var lx=(j+off-(maxLen-1)/2)*cellW;
+      var ly=-(i2-(rows-1)/2)*cellH;
       P(cx+tx*lx+nx*zPush, cy+ly+ny*zPush, cz+tz*lx+nz*zPush,
-        nx,ny,nz, m[4], m[0],m[1],m[2], m[3], 1.0, 1.05);
+        nx,ny,nz, M_LIT, m[0],m[1],m[2], (m[3]||0)*0.8, 1.0, 0.92*scale, m[4]||0, 0.35, SOLID);
     }
   }
 }
@@ -289,41 +360,41 @@ function addMotif(theta, gy, art, scale, zPush){
 /* ---- 4. bows on the ribbons ---- */
 (function(){
   var bowArt={ r:["\\XX/ \\XX/",">>>>@<<<<","/XX\\ /XX\\","  /   \\  "],
-    m:{"\\":[240,120,160,0,"\\"],"/":[240,120,160,0,"/"],"X":[196,26,72,0,"#"],
-       ">":[255,110,140,1,">"],"<":[255,110,140,1,"<"],"@":[255,205,210,1,"@"]} };
+    m:{"\\":[244,132,164,0,'\\',6],"/":[244,132,164,0,'/',6],"X":[214,28,76,0,'#',3],
+       ">":[255,132,158,0,'>',4],"<":[255,132,158,0,'<',4],"@":[255,226,232,1,'@',5]} };
   var BOWPOS=[[-18,58],[22,78],[-22,108],[26,120],[0,26],[8,64],[-10,96],[14,146]];
   for(var i=0;i<BOWPOS.length;i++){
     var gy=TOP+BOWPOS[i][1];
     if(gy>BOT-6) gy=BOT-6;
     var th=thetaFor(BOWPOS[i][0],gy);
-    addMotif(th,gy,bowArt,1.25,0.10);
-    addMotif(th+Math.PI,gy,bowArt,1.25,0.10);
+    addMotif(th,gy,bowArt,1.55,0.10,true);
+    addMotif(th+Math.PI,gy,bowArt,1.55,0.10,true);
   }
 })();
 
 /* ---- 5. ornaments ---- */
 var ART_SANTA={ r:["  ***  "," ##### "," ~~~~~ ","  ooo  "," ~~~~~ "," ### "],
-  m:{"*":[255,255,255,1,"*"],"#":[235,25,45,1,"#"],"~":[252,252,255,1,"~"],"o":[255,212,178,0,"o"]} };
+  m:{"*":[255,255,255,0.30,'*',1],"#":[255,34,58,0,'#',3],"~":[255,255,255,0,'~',6],"o":[255,206,170,0,'o',7]} };
 var ART_DEER={ r:["\\  / "," \\// "," @@@ ","@o@o@"," @*@ "],
-  m:{"\\":[250,218,145,1,"\\"],"/":[250,218,145,1,"/"],"@":[195,118,42,1,"@"],"o":[255,255,255,1,"o"],"*":[255,20,45,1,"@"]} };
+  m:{"\\":[255,222,150,0.16,'\\',6],"/":[255,222,150,0.16,'/',6],"@":[208,126,46,0,'@',3],"o":[255,255,255,0,'o',7],"*":[255,26,52,0.24,'@',1]} };
 var ART_BELL={ r:["  *  "," /#\\ ","/###\\","=====","  o  "],
-  m:{"*":[255,250,170,1,"*"],"/":[248,200,28,1,"/"],"\\":[248,200,28,1,"\\"],"#":[248,200,28,1,"#"],"=":[255,232,75,1,"="],"o":[255,245,130,1,"o"]} };
-var ART_GLOVE_C={ r:[" ~~~ "," ####"," ####"," #### "], m:{"~":[252,252,255,1,"~"],"#":[25,205,255,1,"#"]} };
-var ART_GLOVE_P={ r:[" ~~~ "," ####"," ####"," #### "], m:{"~":[252,252,255,1,"~"],"#":[255,55,115,1,"#"]} };
+  m:{"*":[255,252,190,0.30,'*',1],"/":[255,206,34,0,'/',5],"\\":[255,206,34,0,'\\',5],"#":[250,192,30,0,'#',3],"=":[255,236,86,0,'=',4],"o":[255,246,150,0.2,'o',7]} };
+var ART_GLOVE_C={ r:[" ~~~ "," ####"," ####"," #### "], m:{"~":[255,255,255,0.22,'~',6],"#":[36,216,255,0,'#',3]} };
+var ART_GLOVE_P={ r:[" ~~~ "," ####"," ####"," #### "], m:{"~":[255,255,255,0.22,'~',6],"#":[255,66,124,0,'#',3]} };
 
 (function(){
   var items=[
-    [-24,72,ART_SANTA,1.35],[ 26,42,ART_SANTA,1.35],
-    [ 26,82,ART_DEER,1.35],[-38,106,ART_DEER,1.35],
-    [-12,50,ART_BELL,1.30],[ 40,104,ART_BELL,1.30],[-50,122,ART_BELL,1.30],
-    [-36,92,ART_GLOVE_C,1.30],[ 38,64,ART_GLOVE_P,1.30]
+    [-24,72,ART_SANTA,1.75],[ 26,42,ART_SANTA,1.75],
+    [ 26,82,ART_DEER,1.70],[-38,106,ART_DEER,1.70],
+    [-12,50,ART_BELL,1.70],[ 40,104,ART_BELL,1.70],[-50,122,ART_BELL,1.70],
+    [-36,92,ART_GLOVE_C,1.65],[ 38,64,ART_GLOVE_P,1.65]
   ];
   for(var i=0;i<items.length;i++){
     var gy=TOP+items[i][1];
     if(gy>BOT-8) gy=BOT-8;
     var th=thetaFor(items[i][0],gy);
-    addMotif(th,gy,items[i][2],items[i][3],0.10);
-    addMotif(th+Math.PI,gy,items[i][2],items[i][3],0.10);
+    addMotif(th,gy,items[i][2],items[i][3],0.12,true);
+    addMotif(th+Math.PI,gy,items[i][2],items[i][3],0.12,true);
   }
 })();
 
@@ -335,29 +406,33 @@ function addGiftMotif(theta,gy,wc,hc,boxCol,ribCol){
   var cx=Math.sin(theta)*r, cz=Math.cos(theta)*r, cy=yOf(gy);
   var tx=Math.cos(theta), tz=-Math.sin(theta);
   var nx=Math.sin(theta), nz=Math.cos(theta);
+  /* plate */
+  for(var py=0;py<hc;py++) for(var px=0;px<wc;px++){
+    var lx0=(px-(wc-1)/2)*COL, ly0=-(py-(hc-1)/2)*ROW;
+    P(cx+tx*lx0+nx*0.005, cy+ly0, cz+tz*lx0+nz*0.005, nx,0.2,nz, M_LIT, 10,16,22, 0, 0.45, 1.0, 0,0, SOLID);
+  }
   for(var iy=0;iy<hc;iy++){
     for(var ix=0;ix<wc;ix++){
       var lx=(ix-(wc-1)/2)*COL;
       var ly=-(iy-(hc-1)/2)*ROW;
-      var shade=0.72+0.38*(1-(ix)/Math.max(1,wc));
+      var shade=0.78+0.34*(1-(ix)/Math.max(1,wc));
       var isRib=(Math.abs(ix-(wc-1)/2)<=Math.max(0.5,wc/6))||(Math.abs(iy-(hc-1)/2)<=Math.max(0.5,hc/6));
       var c=isRib?ribCol:boxCol;
       P(cx+tx*lx+nx*0.06, cy+ly, cz+tz*lx+nz*0.06,
-        nx,0.2,nz, gi(isRib?'+':'#'), Math.min(255,c[0]*shade),Math.min(255,c[1]*shade),Math.min(255,c[2]*shade),
-        isRib?0.30:0, 1.0, 1.0);
+        nx,0.2,nz, M_LIT, Math.min(255,c[0]*shade),Math.min(255,c[1]*shade),Math.min(255,c[2]*shade),
+        isRib?0.30:0.05, 1.0, 1.06, isRib?0.5:0.2, 0.35, gi(isRib?'+':'#'));
     }
   }
-  // bow on top
-  P(cx+tx*(-0.10)+nx*0.08, cy+(hc*0.5+0.5)*ROW, cz+tz*(-0.10)+nz*0.08, nx,0.3,nz, gi('@'), ribCol[0],ribCol[1],ribCol[2], 0.45, 0.98, 1.1);
-  P(cx+tx*( 0.10)+nx*0.08, cy+(hc*0.5+0.5)*ROW, cz+tz*( 0.10)+nz*0.08, nx,0.3,nz, gi('@'), ribCol[0],ribCol[1],ribCol[2], 0.45, 0.98, 1.1);
+  P(cx+tx*(-0.10)+nx*0.08, cy+(hc*0.5+0.5)*ROW, cz+tz*(-0.10)+nz*0.08, nx,0.3,nz, M_LIT, ribCol[0],ribCol[1],ribCol[2], 0.5, 0.98, 1.15, 0.4, 0.4, gi('@'));
+  P(cx+tx*( 0.10)+nx*0.08, cy+(hc*0.5+0.5)*ROW, cz+tz*( 0.10)+nz*0.08, nx,0.3,nz, M_LIT, ribCol[0],ribCol[1],ribCol[2], 0.5, 0.98, 1.15, 0.4, 0.4, gi('@'));
 }
 (function(){
-  var G=[[ 2, 92, 8,8,[235,50,175],[255,240,125]],
-         [-12,120, 8,8,[25,200,250],[255,238,90]],
-         [ 14, 30, 6,6,[255,185,25],[255,45,95]],
-         [-30, 60, 7,7,[120,240,90],[255,120,180]],
-         [ 34,120, 7,7,[150,60,240],[255,235,115]],
-         [-44, 86, 6,6,[240,60,60],[255,225,65]]];
+  var G=[[ 2, 92, 8,8,[255,58,190],[255,244,132]],
+         [-12,120, 8,8,[30,214,255],[255,240,96]],
+         [ 14, 30, 6,6,[255,192,30],[255,52,104]],
+         [-30, 60, 7,7,[132,248,96],[255,130,190]],
+         [ 34,120, 7,7,[164,72,255],[255,240,124]],
+         [-44, 86, 6,6,[255,70,70],[255,232,72]]];
   for(var i=0;i<G.length;i++){
     var gy=TOP+G[i][1];
     if(gy>BOT-8) gy=BOT-8;
@@ -367,77 +442,41 @@ function addGiftMotif(theta,gy,wc,hc,boxCol,ribCol){
   }
 })();
 
-/* ---- 7. baubles ---- */
+/* ---- 7. baubles (jewel spheres with fresnel rim) ---- */
 function addBall(theta,gy,rad,col){
   var hw=halfW(gy)+1.2;
   var cx=Math.sin(theta)*hw*COL, cz=Math.cos(theta)*hw*COL, cy=yOf(gy);
-  var n=22;
+  /* body: solid jewel core + halo, letters give the facets */
+  P(cx,cy,cz, Math.sin(theta),0.1,Math.cos(theta), M_LIT,
+    Math.round(col[0]*0.34),Math.round(col[1]*0.34),Math.round(col[2]*0.38),
+    0.30, 0.95, 4.3, 0, 0, SOLID);
+  var n=62;
   for(var i=0;i<n;i++){
     var k=i+0.5;
     var phi=Math.acos(1-2*k/n);
     var aa=Math.PI*(1+Math.sqrt(5))*k;
     var sx=Math.sin(phi)*Math.cos(aa), sy=Math.cos(phi), sz=Math.sin(phi)*Math.sin(aa);
-    var diff=Math.max(0.32, -0.45*sx-0.45*sy+0.80*sz);
-    var spec=Math.pow(Math.max(0,-0.45*sx-0.45*sy+0.80*sz),7);
-    P(cx+sx*rad, cy+sy*rad, cz+sz*rad, sx,sy,sz, gi(spec>0.2?'@':'0'),
-      Math.min(255,col[0]*diff+230*spec), Math.min(255,col[1]*diff+230*spec), Math.min(255,col[2]*diff+230*spec),
-      spec>0.15?0.30:0, 1.0, 1.1);
+    var diff=Math.max(0.40, -0.40*sx-0.40*sy+0.82*sz);
+    var spec=Math.pow(Math.max(0,-0.40*sx-0.40*sy+0.82*sz),9);
+    P(cx+sx*rad, cy+sy*rad, cz+sz*rad, sx,sy,sz, M_LIT,
+      Math.min(255,col[0]*diff+235*spec), Math.min(255,col[1]*diff+235*spec), Math.min(255,col[2]*diff+235*spec),
+      spec>0.20?0.30:0.05, 1.0, 0.72, 0.6, 1.0, SOLID);
   }
 }
 (function(){
-  var S=[[-14,24,3,[220,60,255]],[-28,46,3,[0,230,255]],[10,60,3,[255,210,25]],
-         [48,82,4,[240,50,215]],[-42,100,3,[45,240,170]],[4,106,4,[255,50,185]],
-         [34,126,3,[0,235,255]],[-56,128,3,[255,220,35]],[60,140,3,[255,120,40]],
-         [-20,150,3,[0,230,255]],[24,164,3,[255,60,180]],[-64,150,3,[90,240,120]]];
+  var S=[[-14,24,3,[235,72,255]],[-28,46,3,[0,238,255]],[10,60,3,[255,214,40]],
+         [48,82,4,[255,54,216]],[-42,100,3,[52,255,180]],[4,106,4,[255,54,190]],
+         [34,126,3,[0,242,255]],[-56,128,3,[255,226,44]],[60,140,3,[255,130,46]],
+         [-20,150,3,[0,238,255]],[24,164,3,[255,66,190]],[-64,150,3,[96,255,126]]];
   for(var i=0;i<S.length;i++){
     var gy=TOP+S[i][1];
     if(gy>BOT-4) gy=BOT-4;
     var th=thetaFor(S[i][0],gy);
-    var rad=S[i][2]*COL*1.05;
+    var rad=S[i][2]*COL*1.15;
     addBall(th,gy,rad,S[i][3]);
     addBall(th+Math.PI,gy,rad,S[i][3]);
   }
 })();
-
-/* ---- 8. star (billboard) ---- */
-var STAR_Y=yOf(TOP-12);
-var SCENE_H=10, SCENE_W=9;
-var STAR_I0=pX.length;
-(function(){
-  var hw=17.5*COL, hh=17.0*ROW;
-  var poly=[];
-  for(var i=0;i<10;i++){
-    var ang=Math.PI/2+i*Math.PI/5;
-    var rad=(i%2===0)?1:0.355;   // 5.2 / 14.5
-    poly.push([Math.cos(ang)*hw*rad, Math.sin(ang)*hh*rad]);
-  }
-  function inPoly(px,py){
-    var inside=false, j=poly.length-1;
-    for(var i2=0;i2<poly.length;i2++){
-      var xi=poly[i2][0], yi=poly[i2][1], xj=poly[j][0], yj=poly[j][1];
-      if(((yi>py)!==(yj>py))&&(px<(xj-xi)*(py-yi)/(yj-yi+1e-9)+xi)) inside=!inside;
-      j=i2;
-    }
-    return inside;
-  }
-  var sx=0.050, sy=0.072;
-  for(var gy=-12;gy<=12;gy++){
-    for(var gx=-13;gx<=13;gx++){
-      var px=gx*sx, py=gy*sy;
-      if(!inPoly(px,py)) continue;
-      var d=Math.hypot(px/hw,py/hh);
-      var sh=clamp(1-d*0.55,0.35,1);
-      for(var zi=0;zi<2;zi++){
-        var ch=[16,17,18,22,23,20][(rnd()*6)|0];
-        var gg=(zi===0?0.34:0.16)*(sh>0.5?1:0.4);
-        P(px, STAR_Y+py, (zi===0?0.016:-0.030), 0,0.15,1, ch,
-          255, Math.round(215+40*sh), Math.round(60+130*sh),
-          gg, 1.0, 1.1);
-      }
-    }
-  }
-})();
-var STAR_I1=pX.length;
 
 /* ---- 9. presents on the ground ---- */
 var GIFTS=[];
@@ -455,13 +494,11 @@ var GIFTS=[];
   for(var i=0;i<N;i++){
     var ang=(i/N)*2*Math.PI + (i%2)*0.16;
     var rad=baseR*(1.00+0.14*((i*7)%5)/4);
-    var ring=1.0;
-    var cx=Math.sin(ang)*rad*ring, cz=Math.cos(ang)*rad*ring;
+    var cx=Math.sin(ang)*rad, cz=Math.cos(ang)*rad;
     var wG=(i%3===0)?14:((i%3===1)?17:11);
     var hG=(i%4===0)?14:((i%4===1)?11:9);
     var w=wG*COL*1.05, h=hG*ROW*0.9, d=w*0.85;
-    var c1=COLS_G[i][0], c2=COLS_G[i][1];
-    GIFTS.push({x:cx,z:cz,w:w,h:h,d:d,c1:c1,c2:c2,rot:ang});
+    GIFTS.push({x:cx,z:cz,w:w,h:h,d:d,c1:COLS_G[i][0],c2:COLS_G[i][1],rot:ang});
   }
 })();
 (function(){
@@ -473,14 +510,12 @@ var GIFTS=[];
     function put(lx,ly,lz,face){
       var wx=G.x + lx*cs + lz*sn;
       var wz=G.z - lx*sn + lz*cs;
-      var shade=(face===0)?1.0:((face===1)?0.72:0.86);
+      var shade=(face===0)?1.0:((face===1)?0.78:0.9);
       var isRib=(Math.abs(lx)<G.w*0.16)||(Math.abs(lz)<G.d*0.16);
       var c=isRib?G.c2:G.c1;
-      var ch=isRib?gi('+'):gi('#');
-      P(wx, ly, wz, 0,1,0, ch, Math.min(255,c[0]*shade),Math.min(255,c[1]*shade),Math.min(255,c[2]*shade),
-        isRib?0.22:0, 1.0, 2.1);
+      P(wx, ly, wz, 0,1,0, M_LIT, Math.min(255,c[0]*shade),Math.min(255,c[1]*shade),Math.min(255,c[2]*shade),
+        isRib?0.24:0.04, 1.0, 2.1, isRib?0.5:0.15, 0.3, gi(isRib?'+':'#'));
     }
-    // top
     for(var a=0;a<=nx;a++){
       for(var b=0;b<=nz;b++){
         var lx=-G.w/2+a*step, lz=-G.d/2+b*step;
@@ -488,7 +523,6 @@ var GIFTS=[];
         put(lx,G.h,lz,0);
       }
     }
-    // four sides
     for(var s2=0;s2<4;s2++){
       var len=(s2%2===0)?G.w:G.d;
       var cnt=Math.round(len/step);
@@ -502,65 +536,121 @@ var GIFTS=[];
         }
       }
     }
-    // bow
-    P(G.x,G.h+0.07,G.z,0,1,0, gi('@'), G.c2[0],G.c2[1],G.c2[2], 0.4, 0.95, 1.2);
-    P(G.x-0.10*cs,G.h+0.05,G.z+0.10*sn,0,1,0, gi('@'), G.c2[0],G.c2[1],G.c2[2], 0.4, 0.95, 1.2);
-    P(G.x+0.10*cs,G.h+0.05,G.z-0.10*sn,0,1,0, gi('@'), G.c2[0],G.c2[1],G.c2[2], 0.4, 0.95, 1.2);
-    // faint reflection
+    P(G.x,G.h+0.07,G.z,0,1,0, M_LIT, G.c2[0],G.c2[1],G.c2[2], 0.45, 0.95, 1.2, 0.5, 0.4, gi('@'));
+    P(G.x-0.10*cs,G.h+0.05,G.z+0.10*sn,0,1,0, M_LIT, G.c2[0],G.c2[1],G.c2[2], 0.45, 0.95, 1.2, 0.5, 0.4, gi('@'));
+    P(G.x+0.10*cs,G.h+0.05,G.z-0.10*sn,0,1,0, M_LIT, G.c2[0],G.c2[1],G.c2[2], 0.45, 0.95, 1.2, 0.5, 0.4, gi('@'));
     for(var r2=0;r2<10;r2++){
       var c3=G.c1;
-      P(G.x+(rnd()-0.5)*G.w, -0.10-rnd()*0.18, G.z+(rnd()-0.5)*G.d, 0,1,0, gi('.'),
-        Math.round(c3[0]*0.16),Math.round(c3[1]*0.16),Math.round(c3[2]*0.16), 0, 0, 0.8);
+      P(G.x+(rnd()-0.5)*G.w, -0.10-rnd()*0.18, G.z+(rnd()-0.5)*G.d, 0,1,0, M_LIT,
+        Math.round(c3[0]*0.16),Math.round(c3[1]*0.16),Math.round(c3[2]*0.16), 0, 0.6, 0.8, 0,0, gi('.'));
     }
   }
 })();
 
-/* ---- 10. LEDs ---- */
+/* ---- 10. LEDs / jewel lights on the tree ---- */
 (function(){
-  var cols=[[255,245,60],[0,240,255],[255,50,220],[255,55,75],[255,155,20],[255,255,255]];
-  for(var i=0;i<150;i++){
+  var cols=[[255,246,90],[40,244,255],[255,72,226],[255,70,90],[255,168,40],[255,255,255],[120,255,180]];
+  for(var i=0;i<190;i++){
     var gy=TOP+4+rnd()*(BOT-TOP-6);
     var hw=halfW(gy);
     var off=(rnd()*2-1)*hw;
     var th=thetaFor(off,gy);
-    var r=(hw*1.015+0.6)*COL;
+    var r=(hw*1.020+0.6)*COL;
     var c=cols[(rnd()*cols.length)|0];
-    P(Math.sin(th)*r, yOf(gy), Math.cos(th)*r, Math.sin(th),0.2,Math.cos(th),
-      gi('*'), c[0],c[1],c[2], 0.95, 0.97, 0.9);
+    P(Math.sin(th)*r, yOf(gy), Math.cos(th)*r, Math.sin(th),0.2,Math.cos(th), M_EMIT,
+      c[0],c[1],c[2], 1.0, 1.0, 1.0, 0, 0, gi('*'));
   }
 })();
 
-/* ---- centre scene ---- */
+/* ---- 10b. interior light strings (seen during the dive) ---- */
+(function(){
+  var cols=[[255,230,150],[150,250,255],[255,190,220],[180,255,200]];
+  for(var ring=0;ring<7;ring++){
+    var gy=TOP+12+ring*17;
+    if(gy>BOT-6) break;
+    var hw=halfW(gy)*0.62;
+    var n=26;
+    for(var a=0;a<n;a++){
+      var th=(a/n)*2*Math.PI+ring*0.9;
+      var r=hw*COL*(0.9+0.15*Math.sin(a*1.7+ring));
+      var c=cols[(a+ring)%cols.length];
+      P(Math.sin(th)*r, yOf(gy)+0.05*Math.sin(a*2.1), Math.cos(th)*r, Math.sin(th),0,Math.cos(th), M_EMIT,
+        c[0],c[1],c[2], 0.85, 1.0, 0.9, 0, 0, gi('*'));
+    }
+  }
+})();
+
+/* ---- centre the tree body, then place the star on the apex ---- */
+var APEX_Y=0, BASE_Y=0, SCENE_H=10, SCENE_W=9.2, STAR_TOP=0, TREE_MIN_Y=-4.3;
 (function(){
   var ymin=1e9,ymax=-1e9,xmax=0;
   for(var i=0;i<pY.length;i++){ if(pY[i]<ymin)ymin=pY[i]; if(pY[i]>ymax)ymax=pY[i]; if(Math.abs(pX[i])>xmax)xmax=Math.abs(pX[i]); }
   var cyc=(ymin+ymax)*0.5;
   for(var k=0;k<pY.length;k++) pY[k]-=cyc;
-  SCENE_H=ymax-ymin; SCENE_W=xmax*2;
-  STAR_Y-=cyc; 
+  APEX_Y=yOf(TOP)-cyc;
+  BASE_Y=yOf(BOT)-cyc;
+  TREE_MIN_Y=ymin-cyc;
+  SCENE_W=Math.max(9.6,xmax*2*0.86);
+  STAR_TOP=0;
+})();
+
+/* ---- 8. star : billboard anchored exactly on the apex (same 3D transform) ---- */
+var STAR_I0=0, STAR_I1=0, STAR_HW=0.90, STAR_HH=0.98, STAR_BASE=0.30;
+(function(){
+  var hw=STAR_HW, hh=STAR_HH;
+  var poly=[];
+  for(var i=0;i<10;i++){
+    var ang=Math.PI/2+i*Math.PI/5;
+    var rad=(i%2===0)?1:0.355;
+    poly.push([Math.cos(ang)*hw*rad, Math.sin(ang)*hh*rad]);
+  }
+  function inPoly(px,py){
+    var inside=false, j=poly.length-1;
+    for(var i2=0;i2<poly.length;i2++){
+      var xi=poly[i2][0], yi=poly[i2][1], xj=poly[j][0], yj=poly[j][1];
+      if(((yi>py)!==(yj>py))&&(px<(xj-xi)*(py-yi)/(yj-yi+1e-9)+xi)) inside=!inside;
+      j=i2;
+    }
+    return inside;
+  }
+  var cx0=0.058, cy0=0.070;
+  STAR_I0=pX.length;
+  var scx=hw*1.0, scy=hh*0.32+STAR_BASE;   /* star centre above the apex */
+  for(var gy=-13;gy<=13;gy++){
+    for(var gx=-14;gx<=14;gx++){
+      var lx=gx*cx0, ly=gy*cy0+STAR_BASE;
+      if(!inPoly(lx,ly-STAR_BASE)) continue;
+      var d=Math.hypot(lx/hw,(ly-STAR_BASE)/hh);
+      var sh=clamp(1-d*0.5,0.42,1);
+      for(var zi=0;zi<2;zi++){
+        var ch=[16,17,18,22,23,20][(rnd()*6)|0];
+        var gg=(zi===0?0.36:0.18)*(sh>0.5?1:0.45);
+        P(lx, ly, zi===0?0.018:-0.032, 0,0.2,1, M_STAR,
+          255, Math.round(222+33*sh), Math.round(120+110*sh), gg, 1.0, 1.1, 0.4, 0, ch);
+      }
+    }
+  }
+  STAR_I1=pX.length;
+  STAR_TOP=STAR_BASE+hh;
+  SCENE_H=(APEX_Y+STAR_TOP+0.35)-TREE_MIN_Y;
 })();
 
 /* ---- typed arrays ---- */
 var N=pX.length;
 var A_X=new Float32Array(pX), A_Y=new Float32Array(pY), A_Z=new Float32Array(pZ);
-var A_NX=new Float32Array(nX), A_NY=new Float32Array(nY), A_NZ=new Float32Array(nZ);
-var A_CH=new Uint8Array(N), A_R=new Uint8Array(N), A_G=new Uint8Array(N), A_B=new Uint8Array(N);
+var A_NX=new Float32Array(N), A_NY=new Float32Array(N), A_NZ=new Float32Array(N);
+var A_MAT=new Uint8Array(N), A_R=new Uint8Array(N), A_G=new Uint8Array(N), A_B=new Uint8Array(N);
 var A_GL=new Float32Array(N), A_LIT=new Float32Array(N), A_SZ=new Float32Array(N), A_TL=new Float32Array(N);
+var A_SPEC=new Float32Array(N), A_RIM=new Float32Array(N), A_CH=new Uint8Array(N), A_PH=new Float32Array(N);
+var A_WD=new Float32Array(N);
 for(var _k=0;_k<N;_k++){
-  A_CH[_k]=pCH[_k];
-  A_R[_k]=pR[_k]; A_G[_k]=pG[_k]; A_B[_k]=pB[_k];
-  A_GL[_k]=pGLOW[_k];
-  A_LIT[_k]=pLIT[_k]; A_SZ[_k]=pSZ[_k]; A_TL[_k]=pTL[_k];
-}
-
-var A_BILL=new Uint8Array(N);
-for(var _b=STAR_I0;_b<STAR_I1;_b++) A_BILL[_b]=1;
-var A_DLY=new Float32Array(N), A_SWIRL=new Float32Array(N), A_PHASE=new Float32Array(N);
-for(var i2=0;i2<N;i2++){
-  A_DLY[i2]=rnd()*0.10;
-  var r0=Math.sqrt(A_X[i2]*A_X[i2]+A_Z[i2]*A_Z[i2]);
-  A_SWIRL[i2]=(1.9+2.6*rnd())*(rnd()<0.5?-1:1)*(0.25+0.75*Math.min(1,r0/1.4));
-  A_PHASE[i2]=rnd()*6.283;
+  var nlen=Math.sqrt(pNX[_k]*pNX[_k]+pNY[_k]*pNY[_k]+pNZ[_k]*pNZ[_k])||1;
+  A_NX[_k]=pNX[_k]/nlen; A_NY[_k]=pNY[_k]/nlen; A_NZ[_k]=pNZ[_k]/nlen;
+  A_MAT[_k]=pMAT[_k];
+  A_R[_k]=Math.min(255,Math.max(0,pR[_k]|0)); A_G[_k]=Math.min(255,Math.max(0,pG[_k]|0)); A_B[_k]=Math.min(255,Math.max(0,pB[_k]|0));
+  A_GL[_k]=pGLOW[_k]; A_LIT[_k]=pTL[_k]; A_SZ[_k]=pSZ[_k];
+  A_SPEC[_k]=pSPEC[_k]; A_RIM[_k]=pRIM[_k]; A_CH[_k]=pCH[_k]; A_PH[_k]=pPH[_k];
+  A_WD[_k]=pWD[_k];
 }
 
 /* ============================================================ WebGL */
@@ -626,6 +716,63 @@ var FS_GLOW=[
 '  o = vec4(v_color.rgb*a*v_color.a, a*v_color.a);',
 '}'].join('\n');
 
+/* fullscreen post helpers */
+var VS_FULL=[
+'#version 300 es',
+'in vec2 a_corner;',
+'out vec2 v_uv;',
+'void main(){',
+'  v_uv = a_corner;',
+'  gl_Position = vec4(a_corner*2.0-1.0,0.0,1.0);',
+'}'].join('\n');
+var FS_BRIGHT=[
+'#version 300 es',
+'precision mediump float;',
+'in vec2 v_uv;',
+'uniform sampler2D u_src;',
+'uniform vec2 u_texel;',
+'uniform float u_thresh;',
+'out vec4 o;',
+'void main(){',
+'  vec3 c = texture(u_src,v_uv).rgb*0.36;',
+'  c += texture(u_src,v_uv+vec2(u_texel.x,0.0)).rgb*0.16;',
+'  c += texture(u_src,v_uv-vec2(u_texel.x,0.0)).rgb*0.16;',
+'  c += texture(u_src,v_uv+vec2(0.0,u_texel.y)).rgb*0.16;',
+'  c += texture(u_src,v_uv-vec2(0.0,u_texel.y)).rgb*0.16;',
+'  float m = max(max(c.r,c.g),c.b);',
+'  float k = max(0.0, m-u_thresh)/max(m,1e-4);',
+'  o = vec4(c*k,1.0);',
+'}'].join('\n');
+var FS_BLUR=[
+'#version 300 es',
+'precision mediump float;',
+'in vec2 v_uv;',
+'uniform sampler2D u_src;',
+'uniform vec2 u_dir;',
+'out vec4 o;',
+'void main(){',
+'  vec3 s = texture(u_src,v_uv).rgb*0.227;',
+'  s += (texture(u_src,v_uv+u_dir*1.0).rgb+texture(u_src,v_uv-u_dir*1.0).rgb)*0.194;',
+'  s += (texture(u_src,v_uv+u_dir*2.0).rgb+texture(u_src,v_uv-u_dir*2.0).rgb)*0.121;',
+'  s += (texture(u_src,v_uv+u_dir*3.0).rgb+texture(u_src,v_uv-u_dir*3.0).rgb)*0.054;',
+'  s += (texture(u_src,v_uv+u_dir*4.0).rgb+texture(u_src,v_uv-u_dir*4.0).rgb)*0.016;',
+'  o = vec4(s,1.0);',
+'}'].join('\n');
+var FS_COMP=[
+'#version 300 es',
+'precision mediump float;',
+'in vec2 v_uv;',
+'uniform sampler2D u_scene;',
+'uniform sampler2D u_bloom;',
+'uniform float u_str;',
+'out vec4 o;',
+'void main(){',
+'  vec4 s = texture(u_scene,v_uv);',
+'  vec3 b = texture(u_bloom,v_uv).rgb;',
+'  float bl = max(max(b.r,b.g),b.b);',
+'  o = vec4(s.rgb + b*u_str, clamp(s.a + bl*0.35,0.0,1.0));',
+'}'].join('\n');
+
 function makeProgram(vsSrc,fsSrc){
   var vs=gl.createShader(gl.VERTEX_SHADER);
   gl.shaderSource(vs,vsSrc); gl.compileShader(vs);
@@ -640,6 +787,9 @@ function makeProgram(vsSrc,fsSrc){
 }
 var progGlyph=makeProgram(VS_GLYPH,FS_GLYPH);
 var progGlow=makeProgram(VS_GLOW,FS_GLOW);
+var progBright=makeProgram(VS_FULL,FS_BRIGHT);
+var progBlur=makeProgram(VS_FULL,FS_BLUR);
+var progComp=makeProgram(VS_FULL,FS_COMP);
 var uTexGlyph=gl.getUniformLocation(progGlyph,'u_tex');
 var uTexGlow=gl.getUniformLocation(progGlow,'u_tex');
 
@@ -663,9 +813,18 @@ var texGlow=gl.createTexture();
   var g=c.getContext('2d');
   var gr=g.createRadialGradient(32,32,0,32,32,32);
   gr.addColorStop(0,'rgba(255,255,255,1)');
-  gr.addColorStop(0.30,'rgba(255,255,255,0.62)');
+  gr.addColorStop(0.22,'rgba(255,255,255,0.80)');
+  gr.addColorStop(0.55,'rgba(255,255,255,0.28)');
   gr.addColorStop(1,'rgba(255,255,255,0)');
   g.fillStyle=gr; g.fillRect(0,0,64,64);
+  /* soft four-point flare */
+  g.globalCompositeOperation='lighter';
+  var lg=g.createLinearGradient(0,32,64,32);
+  lg.addColorStop(0,'rgba(255,255,255,0)'); lg.addColorStop(0.5,'rgba(255,255,255,0.5)'); lg.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=lg; g.fillRect(0,30,64,4);
+  var lg2=g.createLinearGradient(32,0,32,64);
+  lg2.addColorStop(0,'rgba(255,255,255,0)'); lg2.addColorStop(0.5,'rgba(255,255,255,0.5)'); lg2.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=lg2; g.fillRect(30,0,4,64);
   gl.bindTexture(gl.TEXTURE_2D,texGlow);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
@@ -676,12 +835,12 @@ var texGlow=gl.createTexture();
 })();
 
 var instBuf=gl.createBuffer();
-var glyInst=new Float32Array(N*12);
+var glyInst=new Float32Array(N*12+4096*12);
 gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);
 gl.bufferData(gl.ARRAY_BUFFER,glyInst.byteLength,gl.DYNAMIC_DRAW);
 
 var glowBuf=gl.createBuffer();
-var glowInst=new Float32Array(N*8);
+var glowInst=new Float32Array(N*8+8192*8);
 gl.bindBuffer(gl.ARRAY_BUFFER,glowBuf);
 gl.bufferData(gl.ARRAY_BUFFER,glowInst.byteLength,gl.DYNAMIC_DRAW);
 
@@ -699,15 +858,40 @@ var locW={
   size:gl.getAttribLocation(progGlow,'a_size'),
   color:gl.getAttribLocation(progGlow,'a_color')
 };
+var locF=gl.getAttribLocation(progComp,'a_corner');
+var uBright={src:gl.getUniformLocation(progBright,'u_src'),texel:gl.getUniformLocation(progBright,'u_texel'),thresh:gl.getUniformLocation(progBright,'u_thresh')};
+var uBlur={src:gl.getUniformLocation(progBlur,'u_src'),dir:gl.getUniformLocation(progBlur,'u_dir')};
+var uComp={scene:gl.getUniformLocation(progComp,'u_scene'),bloom:gl.getUniformLocation(progComp,'u_bloom'),str:gl.getUniformLocation(progComp,'u_str')};
 
-/* ============================================================ camera & state */
-var camZ=13.0;
-var scalePx=100, cxPx=195, cyPx=422;
-var yaw=0, pitch=0.075, camTilt=0;
-var yawVel=0, dragging=false, lastInteract=0;
-var morph=0, morphTarget=0, mode='tree';
-var GATHERY=STAR_Y+1.45;
+/* ---- render targets ---- */
+var sceneTex=null, sceneFBO=null, bloomTexA=null, bloomTexB=null, bloomFBOA=null, bloomFBOB=null;
+var BLOOM_DIV=4;
+var bloomOK=false;
 
+function makeTarget(w,h){
+  var t=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  var f=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+  var ok=(gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  return {t:t,f:f,ok:ok,w:w,h:h};
+}
+function buildTargets(){
+  var w=glc.width, h=glc.height;
+  var bw=Math.max(2,Math.round(w/BLOOM_DIV)), bh=Math.max(2,Math.round(h/BLOOM_DIV));
+  sceneTex=makeTarget(w,h);
+  bloomTexA=makeTarget(bw,bh); bloomTexB=makeTarget(bw,bh);
+  bloomOK=sceneTex.ok&&bloomTexA.ok&&bloomTexB.ok;
+}
+
+/* ============================================================ QR data */
 var QR_ROWS=[
 "111111101011010001100110001111111",
 "100000101110111000111100101000001",
@@ -743,16 +927,16 @@ var QR_ROWS=[
 "100000100011111000001001011111111",
 "111111101111001111010000100110000"
 ];
-var QN=33, QUIET=4, QT=41;
-var qrSide=300, qrX=45, qrY=270, qrMod=8;
-var C_GOLD=[255,206,96], C_MINT=[120,255,190], C_CYAN=[120,240,255], C_SILVER=[240,247,255], C_ROSE=[255,150,190];
+var QN=33, QUIET=4, QT=QN+QUIET*2;
 var qrTiles=[];
+var QR_SIZE=1.06, QR_Y=0.10;
+var C_GOLD=[255,206,96], C_MINT=[128,255,196], C_CYAN=[120,240,255], C_SILVER=[236,244,255], C_ROSE=[255,150,190];
 
 function buildQRTiles(){
   qrTiles.length=0;
   for(var r=0;r<QN;r++){
     for(var c=0;c<QN;c++){
-      if(QR_ROWS[r].charAt(c)==='0') continue;   // inverted QR: bright tile on dark modules
+      if(QR_ROWS[r].charAt(c)==='0') continue;   /* inverted QR: bright tile on dark modules */
       var col;
       var finder=(r<7&&c<7)||(r<7&&c>=QN-7)||(r>=QN-7&&c<7);
       var align=(r>=24&&r<=28&&c>=24&&c<=28);
@@ -763,31 +947,140 @@ function buildQRTiles(){
         var h=(r*13+c*7+((r*c)%5))%10;
         col=h<6?C_MINT:(h<8?C_SILVER:(h<9?C_GOLD:C_MINT));
       }
-      qrTiles.push({r:r,c:c,col:col,d:0,solid:!!(finder||align||r===6||c===6)});
+      var m=QR_SIZE/QT;
+      qrTiles.push({r:r,c:c,col:col,
+        wx:(c-(QN-1)/2)*m, wz:(r-(QN-1)/2)*m,
+        solid:!!(finder||align||r===6||c===6),
+        ord:(r*7+c*13)%17});
     }
   }
-  var gx=qrX+qrSide*0.5, gy=qrY+qrSide*0.5;
-  var maxD=1;
-  for(var i=0;i<qrTiles.length;i++){
-    var t=qrTiles[i];
-    var tx=qrX+(t.c+QUIET+0.5)*qrMod, ty=qrY+(t.r+QUIET+0.5)*qrMod;
-    t.d=Math.hypot(tx-gx,ty-gy);
-    if(t.d>maxD) maxD=t.d;
-  }
-  for(var j=0;j<qrTiles.length;j++) qrTiles[j].d/=maxD;
 }
 buildQRTiles();
 
-function layoutQR(){
-  var landscape=W>H;
-  var side=landscape?Math.min(W*0.42,H*0.78):Math.min(W*0.86,H*0.58);
-  qrSide=side;
-  qrMod=side/QT;
-  qrX=(W-side)/2;
-  qrY=H*(landscape?0.50:0.53)-side/2;
-  buildQRTiles();
+/* ============================================================ camera */
+var camEye=[0,0.10,13], camYawCam=0, camPitchCam=0.075;
+var camRgt=[1,0,0], camUp=[0,1,0], camFwd=[0,0,-1];
+var cxPx=195, cyPx=411, scalePx=100, focal=1300;
+var yaw=0, yawVel=0, dragging=false, lastInteract=0;
+var flight=0, flightTarget=0, flying=false;
+var flyingSince=0;
+var treeSpin=0.30;
+var qrEyeDist=1.9, qrTargetPx=320;
+
+/* camera flight keyframes: t, eye xyz, look-at target xyz */
+var KF=[];
+function buildKeyframes(){
+  var A=APEX_Y;
+  var ey=QR_Y+qrEyeDist;
+  KF=[
+    {t:0.00, ex:0.00, ey:0.10, ez:13.00, tx:0.00, ty:0.10, tz:0},
+    {t:0.18, ex:0.20, ey:0.95, ez:11.40, tx:0.00, ty:1.20, tz:0},
+    {t:0.34, ex:0.90, ey:3.10, ez: 8.00, tx:0.00, ty:3.40, tz:0},
+    {t:0.48, ex:1.35, ey:5.30, ez: 4.60, tx:0.00, ty:4.60, tz:0},
+    {t:0.60, ex:0.95, ey:6.20, ez: 2.20, tx:0.00, ty:4.00, tz:0},
+    {t:0.71, ex:0.34, ey:A+0.75, ez: 0.80, tx:0.00, ty:2.60, tz:0},
+    {t:0.82, ex:0.14, ey:A-1.10, ez: 0.26, tx:0.00, ty:1.20, tz:0},
+    {t:0.92, ex:0.05, ey:Math.min(2.55,ey-0.15), ez:0.10, tx:0.00, ty:0.35, tz:0},
+    {t:1.00, ex:0.00, ey:ey, ez:0.00, tx:0.00, ty:QR_Y, tz:0}
+  ];
+  if(KF[7].ey<KF[8].ey) KF[7].ey=KF[8].ey+0.30;
+}
+buildKeyframes();
+
+function catmull(p0,p1,p2,p3,u){
+  var u2=u*u, u3=u2*u;
+  return 0.5*((2*p1)+(-p0+p2)*u+(2*p0-5*p1+4*p2-p3)*u2+(-p0+3*p1-3*p2+p3)*u3);
+}
+function kfAt(f){
+  var n=KF.length;
+  f=clamp(f,0,1);
+  var i=0;
+  while(i<n-2 && f>KF[i+1].t) i++;
+  var a=KF[i], b=KF[i+1];
+  var u=clamp((f-a.t)/Math.max(1e-6,(b.t-a.t)),0,1);
+  var p0=KF[Math.max(0,i-1)], p3=KF[Math.min(n-1,i+2)];
+  var e=u*u*(3-2*u);
+  var ee=u*0.55+e*0.45;
+  var ex=catmull(p0.ex,a.ex,b.ex,p3.ex,ee);
+  var ey=catmull(p0.ey,a.ey,b.ey,p3.ey,ee);
+  var ez=catmull(p0.ez,a.ez,b.ez,p3.ez,ee);
+  var tx=catmull(p0.tx,a.tx,b.tx,p3.tx,ee);
+  var ty=catmull(p0.ty,a.ty,b.ty,p3.ty,ee);
+  var tz=catmull(p0.tz,a.tz,b.tz,p3.tz,ee);
+  var dx=tx-ex, dy2=ty-ey, dz=tz-ez;
+  var L=Math.sqrt(dx*dx+dy2*dy2+dz*dz)||1;
+  dx/=L; dy2/=L; dz/=L;
+  var p=Math.asin(clamp(dy2,-1,1));
+  var w=Math.atan2(dx,-dz);
+  /* settle into the exact top-down view so the QR lands square */
+  var s=smoothstep(0.80,0.97,f);
+  p=lerp(p,-Math.PI/2,s);
+  w=w*(1-s);
+  return {x:ex,y:ey,z:ez,p:p,w:w,tx:tx,ty:ty,tz:tz};
 }
 
+function cameraBasis(){
+  var yc=camYawCam, pc=camPitchCam;
+  var cy=Math.cos(yc), sy=Math.sin(yc), cp=Math.cos(pc), sp=Math.sin(pc);
+  camFwd[0]=sy*cp; camFwd[1]=sp; camFwd[2]=-cy*cp;
+  camRgt[0]=cy; camRgt[1]=0; camRgt[2]=sy;
+  camUp[0]=camRgt[1]*camFwd[2]-camRgt[2]*camFwd[1];
+  camUp[1]=camRgt[2]*camFwd[0]-camRgt[0]*camFwd[2];
+  camUp[2]=camRgt[0]*camFwd[1]-camRgt[1]*camFwd[0];
+}
+
+/* combined view*object matrix (object rotation = yaw about Y) */
+var M00=1,M01=0,M02=0,M10=0,M11=1,M12=0,M20=0,M21=0,M22=1;
+var T0=0,T1=0,T2=0;
+var LXv=0.3,LYv=0.4,LZv=0.86;
+
+function setupMatrices(){
+  var cw=Math.cos(yaw), sw=Math.sin(yaw);
+  var r=camRgt, u=camUp, f=camFwd;
+  M00=r[0]*cw - r[2]*sw; M01=r[1]; M02=r[0]*sw + r[2]*cw;
+  M10=u[0]*cw - u[2]*sw; M11=u[1]; M12=u[0]*sw + u[2]*cw;
+  M20=f[0]*cw - f[2]*sw; M21=f[1]; M22=f[0]*sw + f[2]*cw;
+  T0=-(r[0]*camEye[0]+r[1]*camEye[1]+r[2]*camEye[2]);
+  T1=-(u[0]*camEye[0]+u[1]*camEye[1]+u[2]*camEye[2]);
+  T2=-(f[0]*camEye[0]+f[1]*camEye[1]+f[2]*camEye[2]);
+  /* light in view space */
+  var LX=-0.34, LY=0.46, LZ=0.82;
+  var ll=Math.sqrt(LX*LX+LY*LY+LZ*LZ); LX/=ll;LY/=ll;LZ/=ll;
+  LXv=r[0]*LX+r[1]*LY+r[2]*LZ;
+  LYv=u[0]*LX+u[1]*LY+u[2]*LZ;
+  LZv=f[0]*LX+f[1]*LY+f[2]*LZ;
+}
+
+var _pv=[0,0,0];
+/* local (tree) space -> view space (applies the tree yaw) */
+function project(x,y,z,out){
+  var vx=M00*x+M01*y+M02*z+T0;
+  var vy=M10*x+M11*y+M12*z+T1;
+  var vz=M20*x+M21*y+M22*z+T2;
+  if(out){ out[0]=vx; out[1]=vy; out[2]=vz; return out; }
+  return [vx,vy,vz];
+}
+/* world space -> view space (no object rotation: QR plane, particles, star anchor) */
+function projectWorld(x,y,z,out){
+  var dx=x-camEye[0], dy=y-camEye[1], dz=z-camEye[2];
+  var vx=dx*camRgt[0]+dy*camRgt[1]+dz*camRgt[2];
+  var vy=dx*camUp[0]+dy*camUp[1]+dz*camUp[2];
+  var vz=dx*camFwd[0]+dy*camFwd[1]+dz*camFwd[2];
+  if(out){ out[0]=vx; out[1]=vy; out[2]=vz; return out; }
+  return [vx,vy,vz];
+}
+function toScreen(vx,vy,vz,out){
+  var s=focal/Math.max(0.05,vz);
+  out[0]=cxPx+vx*s; out[1]=cyPx-vy*s; out[2]=vz;
+  return out;
+}
+var _s3=[0,0,0];
+function projectPoint(x,y,z){
+  projectWorld(x,y,z,_s3);
+  return toScreen(_s3[0],_s3[1],_s3[2],[0,0,0]);
+}
+
+/* ============================================================ layout */
 function layout(){
   W=window.innerWidth; H=window.innerHeight;
   DPR=Math.min(window.devicePixelRatio||1,3);
@@ -797,25 +1090,30 @@ function layout(){
   gl.viewport(0,0,glc.width,glc.height);
   cxPx=glc.width*0.5;
   cyPx=glc.height*0.487;
-  scalePx=Math.min((glc.height*0.58)/SCENE_H,(glc.width*0.90)/SCENE_W);
-  layoutQR();
+  scalePx=Math.min((glc.height*0.575)/SCENE_H,(glc.width*0.98)/SCENE_W);
+  focal=scalePx*13.0;
+  /* final QR framing: ~72% of the short side */
+  qrTargetPx=Math.min(glc.width,glc.height)*0.80;
+  qrEyeDist=focal*QR_SIZE/Math.max(40,qrTargetPx);
+  buildKeyframes();
+  buildTargets();
   initSnow(); initSparks();
   drawSnow(0,true);
 }
 
-/* ============================================================ snow */
+/* ============================================================ snow + aura (2D, behind GL) */
 var snowCtx=snowC.getContext('2d');
 var flakes=[];
 var sparks=[];
 function initSparks(){
   sparks.length=0;
   var cols=[[255,226,140],[240,246,255],[150,240,255],[255,176,214]];
-  for(var i=0;i<42;i++){
+  for(var i=0;i<34;i++){
     var side=(Math.random()<0.5);
-    var x=side?(Math.random()*W*0.20):(W-Math.random()*W*0.20);
-    sparks.push({x:x,y:Math.random()*H,s:1.6+Math.random()*3.4,ph:Math.random()*6.283,
-      sp:0.7+Math.random()*1.6,vy:-(3+Math.random()*11),vx:(Math.random()-0.5)*7,
-      star:Math.random()<0.38,col:cols[(Math.random()*cols.length)|0],a:0.35+Math.random()*0.55});
+    var x=side?(Math.random()*W*0.22):(W-Math.random()*W*0.22);
+    sparks.push({x:x,y:Math.random()*H,s:1.4+Math.random()*2.8,ph:Math.random()*6.283,
+      sp:0.7+Math.random()*1.6,vy:-(3+Math.random()*9),vx:(Math.random()-0.5)*6,
+      star:Math.random()<0.38,col:cols[(Math.random()*cols.length)|0],a:0.30+Math.random()*0.45});
   }
 }
 function initSnow(){
@@ -848,11 +1146,26 @@ function drawFlake(c,x,y,s,rot,a){
   }
   c.stroke();
 }
+function drawAura(c,fade){
+  /* soft光のオーラ wrapping the tree */
+  var r=Math.max(W,H)*0.52;
+  var g=c.createRadialGradient(W*0.5,H*0.50,0,W*0.5,H*0.50,r);
+  g.addColorStop(0,'rgba(58,190,140,'+(0.16*fade).toFixed(3)+')');
+  g.addColorStop(0.35,'rgba(40,150,120,'+(0.09*fade).toFixed(3)+')');
+  g.addColorStop(0.70,'rgba(30,90,90,'+(0.035*fade).toFixed(3)+')');
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle=g; c.fillRect(0,0,W,H);
+  var g2=c.createRadialGradient(W*0.5,H*0.30,0,W*0.5,H*0.30,r*0.55);
+  g2.addColorStop(0,'rgba(255,205,120,'+(0.09*fade).toFixed(3)+')');
+  g2.addColorStop(1,'rgba(255,205,120,0)');
+  c.fillStyle=g2; c.fillRect(0,0,W,H);
+}
 function drawSnow(dt,reset){
   var c=snowCtx;
   c.setTransform(DPR,0,0,DPR,0,0);
   c.clearRect(0,0,W,H);
-  var fade=1-smoothstep(0.10,0.45,morph);
+  var fade=1-smoothstep(0.05,0.55,flight);
+  if(fade>0.02) drawAura(c,fade);
   if(fade<=0.012) return;
   for(var i=0;i<flakes.length;i++){
     var f=flakes[i];
@@ -865,7 +1178,6 @@ function drawSnow(dt,reset){
   }
   drawSparks(c,dt,reset,fade);
 }
-
 function drawSparks(c,dt,reset,fade){
   if(fade<=0.02) return;
   var t=Date.now()*0.001;
@@ -873,7 +1185,7 @@ function drawSparks(c,dt,reset,fade){
     var s=sparks[i];
     if(!reset){
       s.y+=s.vy*dt; s.x+=s.vx*dt+Math.sin(t*0.6+s.ph)*0.25;
-      if(s.y<-14){ s.y=H+14; s.x=(Math.random()<0.5)?Math.random()*W*0.2:W-Math.random()*W*0.2; }
+      if(s.y<-14){ s.y=H+14; s.x=(Math.random()<0.5)?Math.random()*W*0.22:W-Math.random()*W*0.22; }
       if(s.x<-14) s.x=W+14; else if(s.x>W+14) s.x=-14;
     }
     var tw=0.18+0.82*Math.abs(Math.sin(t*s.sp+s.ph));
@@ -902,316 +1214,553 @@ function drawSparks(c,dt,reset,fade){
   }
 }
 
-/* ============================================================ frame build */
-var skX=new Float32Array(N), skY=new Float32Array(N), skD=new Float32Array(N);
-var skR=new Float32Array(N), skG=new Float32Array(N), skB=new Float32Array(N);
-var skA=new Float32Array(N), skLvl=new Uint8Array(N), skCH=new Uint8Array(N);
-var visIdx=new Int32Array(N), order=new Int32Array(N), counts=new Uint32Array(1025);
-
-var GR=new Float32Array(33), GG=new Float32Array(33), GB=new Float32Array(33);
-for(var _g=0;_g<=32;_g++){
-  var mm=_g/32;
-  GR[_g]=Math.min(255,14+62*Math.pow(mm,1.25));
-  GG[_g]=Math.min(255,70+160*mm);
-  GB[_g]=Math.min(255,26+72*mm);
+/* ============================================================ 3D magic particles */
+var PARTS=[];
+var PART_COLS=[[255,226,150],[236,246,255],[150,255,216],[255,178,216],[160,214,255],[255,244,190]];
+function initParts(){
+  PARTS.length=0;
+  var R=MAXHW*COL;
+  for(var i=0;i<150;i++){
+    var ang=Math.random()*6.283;
+    var out=(i%3!==0);
+    var rad=out?R*(0.92+Math.random()*0.55):R*Math.random()*0.8;
+    var y=(Math.random()*2-1)*5.4;
+    PARTS.push({
+      a:ang, r:rad, y0:y, y1:y+(Math.random()*2-1)*1.6,
+      sp:0.05+Math.random()*0.16, ph:Math.random()*6.283,
+      tw:0.6+Math.random()*2.4, tph:Math.random()*6.283,
+      size:1.15+Math.random()*2.6, col:PART_COLS[(Math.random()*PART_COLS.length)|0],
+      big:Math.random()<0.18, flare:0
+    });
+  }
+  /* a few particles inside the cone so the dive has depth */
+  for(var j=0;j<34;j++){
+    var ang2=Math.random()*6.283;
+    var y2=APEX_Y-Math.random()*(APEX_Y-BASE_Y+0.6);
+    var u=(APEX_Y-y2)/Math.max(0.001,(APEX_Y-BASE_Y));
+    var rr=halfW(TOP+u*(BOT-TOP))*COL*(0.25+0.55*Math.random());
+    PARTS.push({
+      a:ang2, r:rr, y0:y2, y1:y2+(Math.random()*2-1)*1.2,
+      sp:0.06+Math.random()*0.2, ph:Math.random()*6.283,
+      tw:0.8+Math.random()*2.6, tph:Math.random()*6.283,
+      size:1.0+Math.random()*2.0, col:PART_COLS[(Math.random()*PART_COLS.length)|0],
+      big:Math.random()<0.25, flare:0
+    });
+  }
 }
+initParts();
 
-var gathSX=0, gathSY=0;
+/* ============================================================ frame build */
+var skX=new Float32Array(N+6000), skY=new Float32Array(N+6000), skD=new Float32Array(N+6000);
+var skR=new Float32Array(N+6000), skG=new Float32Array(N+6000), skB=new Float32Array(N+6000);
+var skA=new Float32Array(N+6000), skLvl=new Uint8Array(N+6000), skCH=new Uint8Array(N+6000);
+var skW=new Float32Array(N+6000);
+var visIdx=new Int32Array(N+6000), order=new Int32Array(N+6000), counts=new Uint32Array(2049);
+var glwBuf=new Float32Array(N+6000);
+
 var instCount=0, glowCount=0;
+var starAlpha=1, starScreen=[0,0], starScale=1, apexScreen=[0,0], apexDepth=13;
+var frameFocal=focal;
+
+function addQuadInst(o,px,py,pw,ph,uvO,r,g,b,a){
+  var left=Math.round(px-pw*0.5), top=Math.round(py-ph*0.5);
+  var ndcX=((left+pw*0.5)/glc.width)*2-1;
+  var ndcY=1-((top+ph*0.5)/glc.height)*2;
+  glyInst[o]=ndcX;
+  glyInst[o+1]=ndcY;
+  glyInst[o+2]=(pw/glc.width)*2;
+  glyInst[o+3]=(ph/glc.height)*2;
+  glyInst[o+4]=UV[uvO];
+  glyInst[o+5]=UV[uvO+1];
+  glyInst[o+6]=UV[uvO+2];
+  glyInst[o+7]=UV[uvO+3];
+  glyInst[o+8]=r; glyInst[o+9]=g; glyInst[o+10]=b; glyInst[o+11]=a;
+  return o+12;
+}
+function addGlowInst(go,px,py,size,r,g,b,a){
+  if(go+8>glowInst.length) return go;
+  glowInst[go]= (px/glc.width)*2-1;
+  glowInst[go+1]=1-(py/glc.height)*2;
+  glowInst[go+2]=(size/glc.width)*2;
+  glowInst[go+3]=(size/glc.height)*2;
+  glowInst[go+4]=r; glowInst[go+5]=g; glowInst[go+6]=b; glowInst[go+7]=a;
+  return go+8;
+}
 
 function buildFrame(now){
   var t=now*0.001;
-  var cw=Math.cos(yaw), sw=Math.sin(yaw);
-  var cp=Math.cos(pitch), sp=Math.sin(pitch);
-  var LX=-0.30, LY=0.38, LZ=0.87;
-  var ll=Math.sqrt(LX*LX+LY*LY+LZ*LZ); LX/=ll;LY/=ll;LZ/=ll;
-  var LXv=LX, LYv=LY*cp+LZ*sp, LZv=-LY*sp+LZ*cp;
-  var baseFont=ROW*scalePx*1.12;
-  var m=morph;
+  var baseFont=ROW*scalePx*1.12;      /* px per text row at the reference plane */
+  var dmin=1e9;
 
-  var gp=camZ/(camZ+GATHERY*sp);
-  gathSX=cxPx;
-  gathSY=cyPx-(GATHERY*cp)*scalePx*gp;
+  var visN=0, go=0;
 
-  var visN=0;
-  var dmin=1e9,dmax=-1e9;
+  /* scene centre distance for depth shading */
+  var sceneDist=Math.sqrt(camEye[0]*camEye[0]+camEye[1]*camEye[1]+camEye[2]*camEye[2]);
+  var depthBase=sceneDist+2.2;
+
+  /* --- apex / star anchor (same camera transform as everything else) --- */
+  var av=projectWorld(0,APEX_Y,0,[0,0,0]);
+  apexDepth=av[2];
+  apexScreen[0]=cxPx+av[0]*focal/Math.max(0.05,av[2]);
+  apexScreen[1]=cyPx-av[1]*focal/Math.max(0.05,av[2]);
+  starScale=focal/Math.max(0.05,av[2]);
+  starAlpha=clamp((APEX_Y+1.40-camEye[1])/1.60,0,1)*clamp((av[2]-0.5)/1.4,0,1);
 
   for(var i=0;i<N;i++){
-    var x=A_X[i], y=A_Y[i], z=A_Z[i];
-    var nx0=A_NX[i], ny0=A_NY[i], nz0=A_NZ[i];
     var alphaMul=1, sizeMul=1;
-    if(m>0.0005){
-      var d=A_DLY[i];
-      var u=(m-d)/(0.62-d);
-      if(u<0)u=0; else if(u>1)u=1;
-      var e=u*u*(3-2*u);
-      var r0=Math.sqrt(x*x+z*z);
-      var a0=Math.atan2(x,z);
-      var e1=Math.pow(1-e,1.35);
-      var r=r0*e1+0.07;
-      var ang=a0+e*A_SWIRL[i];
-      x=Math.sin(ang)*r;
-      z=Math.cos(ang)*r;
-      y=y+(GATHERY-y)*Math.pow(e,0.55);
-      sizeMul=1-0.62*e;
-      alphaMul=1-smoothstep(0.90,1.0,u);
-      if(alphaMul<=0.003) continue;
+
+    if(i>=STAR_I0 && i<STAR_I1){
+      /* star: billboard pinned to the apex, projected with the same camera */
+      if(starAlpha<=0.01) continue;
+      var sx0=A_X[i]*starScale;
+      var sy0=A_Y[i]*starScale;
+      var px0=apexScreen[0]+sx0;
+      var py0=apexScreen[1]-sy0;
+      if(px0<-40||px0>glc.width+40||py0<-40||py0>glc.height+40) continue;
+      var sh0=(A_Y[i]+STAR_TOP)/(STAR_TOP*2);
+      skX[visN]=px0; skY[visN]=py0; skD[visN]=apexDepth-(A_Z[i]>0?0.05:0.02);
+      skR[visN]=255; skG[visN]=Math.round(220+34*sh0); skB[visN]=Math.round(120+110*sh0);
+      skA[visN]=starAlpha; skLvl[visN]=LUT[clamp(0.058*starScale*1.05,1,240)|0];
+      skCH[visN]=A_CH[i]; visIdx[visN]=i; glwBuf[visN]=A_GL[i]*starAlpha; skW[visN]=1;
+      if(skD[visN]<dmin) dmin=skD[visN];
+      visN++;
+      continue;
     }
-    var rx,rz,rnx,rnz;
-    if(A_BILL[i]){ rx=x; rz=z; rnx=nx0; rnz=nz0; }
-    else { rx=x*cw+z*sw; rz=-x*sw+z*cw; rnx=nx0*cw+nz0*sw; rnz=-nx0*sw+nz0*cw; }
-    var ry=y*cp+rz*sp, rz2=-y*sp+rz*cp;
-    var rny=ny0*cp+rnz*sp, rnz2=-ny0*sp+rnz*cp;
+
+    var x=A_X[i], y=A_Y[i], z=A_Z[i];
+    var vx=M00*x+M01*y+M02*z+T0;
+    var vy=M10*x+M11*y+M12*z+T1;
+    var vz=M20*x+M21*y+M22*z+T2;
+    if(vz<0.10) continue;
+    var persp=focal/vz;
+    var perspRel=13.0/vz;
+    var px=cxPx+vx*persp;
+    var py=cyPx-vy*persp;
+    if(px<-40||px>glc.width+40||py<-40||py>glc.height+40) continue;
+
+    var nvx=M00*A_NX[i]+M01*A_NY[i]+M02*A_NZ[i];
+    var nvy=M10*A_NX[i]+M11*A_NY[i]+M12*A_NZ[i];
+    var nvz=M20*A_NX[i]+M21*A_NY[i]+M22*A_NZ[i];
+    var mat=A_MAT[i];
     var backMul=1;
-    if(A_LIT[i]<0.5 && rnz2<-0.12) continue;
-    if(rnz2<-0.02 && A_LIT[i]<0.5){ backMul=0.62+0.38*(1+rnz2); }
-    var persp=camZ/(camZ-rz2);
-    var px=cxPx+rx*scalePx*persp;
-    var py=cyPx-ry*scalePx*persp;
-    if(px<-30||px>glc.width+30||py<-30||py>glc.height+30) continue;
-
-    var ndl=rnx*LXv+rny*LYv+rnz2*LZv;
-    if(ndl<0) ndl=0;
-    var dsh=0.60+0.40*((rz2+1.95)/3.9);
-    var lit=A_LIT[i];
-    var sh=(lit+(1-lit)*(0.12+1.06*ndl)*dsh)*A_TL[i]*backMul;
-    if(sh<0.06) sh=0.06; else if(sh>1.18) sh=1.18;
-
-    var cr,cg,cb,chIdx;
-    var ch0=A_CH[i];
-    if(ch0>200){
-      var shf=(0.42+0.75*ndl)*A_TL[i]*(0.74+0.26*dsh)*backMul;
-      cr=22*shf; cg=(165+55*ndl)*shf; cb=68*shf;
-      if(cr>255)cr=255; if(cg>255)cg=255; if(cb>255)cb=255;
-      var lum=0.299*cr+0.587*cg+0.114*cb;
-      var rp=A_PHASE[i]*0.159154943;
-      if(lum>170) chIdx=16+((rp*8)|0);
-      else if(lum>85) chIdx=9+((rp*7)|0);
-      else chIdx=(rp*9)|0;
-    }else{
-      chIdx=ch0;
-      cr=A_R[i]*sh; cg=A_G[i]*sh; cb=A_B[i]*sh;
-      if(cr>255)cr=255; if(cg>255)cg=255; if(cb>255)cb=255;
+    if(mat!==M_EMIT && mat!==M_STAR){
+      if(nvz>0.12) continue;                       /* back face */
+      if(nvz>-0.02) backMul=0.55+0.45*(1+nvz/0.12);
     }
+    var ndl=nvx*LXv+nvy*LYv+nvz*LZv;
+    if(ndl<0) ndl=0;
+    var dsh=0.60+0.40*clamp((depthBase-vz)/5.0,0,1);
+    var cr,cg,cb,chIdx,glw=0;
 
-    var want=baseFont*persp*A_SZ[i]*sizeMul;
-    if(want<1) want=1; else if(want>250) want=250;
-    var lvl=LUT[want|0];
-    var alpha=alphaMul*(A_GL[i]>0?(0.88+0.12*Math.sin(t*2.1+A_PHASE[i])):1);
+    if(mat===M_LEAF){
+      var shf=(0.32+0.80*ndl)*A_LIT[i]*(0.72+0.28*dsh)*backMul;
+      cr=15*shf; cg=(150+72*ndl)*shf; cb=(60+26*ndl)*shf;
+      var lum=0.299*cr+0.587*cg+0.114*cb;
+      var rp=A_PH[i]*0.159154943;
+      if(lum>150) chIdx=15+((rp*8)|0);
+      else if(lum>70) chIdx=8+((rp*8)|0);
+      else chIdx=(rp*9)|0;
+    }else if(mat===M_EMIT){
+      var esh=(0.84+0.26*ndl)*A_LIT[i];
+      cr=A_R[i]*esh; cg=A_G[i]*esh; cb=A_B[i]*esh;
+      chIdx=A_CH[i];
+      glw=A_GL[i];
+    }else{
+      var sh=(0.24+0.94*ndl)*A_LIT[i]*dsh*backMul;
+      if(sh<0.09) sh=0.09; else if(sh>1.35) sh=1.35;
+      cr=A_R[i]*sh; cg=A_G[i]*sh; cb=A_B[i]*sh;
+      var sp=A_SPEC[i];
+      if(sp>0){
+        var spec=Math.pow(ndl,10)*sp*255;
+        cr+=spec; cg+=spec; cb+=spec;
+      }
+      var rim=A_RIM[i];
+      if(rim>0){
+        var anv=Math.abs(nvz);
+        var rf=(1-anv)*(1-anv); rf*=rf;
+        cr+=rf*rim*220; cg+=rf*rim*225; cb+=rf*rim*235;
+      }
+      chIdx=A_CH[i];
+      glw=A_GL[i];
+    }
+    if(cr>255)cr=255; else if(cr<0)cr=0;
+    if(cg>255)cg=255; else if(cg<0)cg=0;
+    if(cb>255)cb=255; else if(cb<0)cb=0;
 
-    skX[visN]=px; skY[visN]=py; skD[visN]=rz2;
+    var want=baseFont*perspRel*A_SZ[i]*sizeMul;
+    if(want<1) want=1; else if(want>110) want=110;
+    var alpha=alphaMul*(glw>0?(0.86+0.14*Math.sin(t*2.3+A_PH[i])):1);
+    if(vz<2.0) alpha*=smoothstep(flight>0.25?0.55:0.28,flight>0.25?2.0:1.5,vz);   /* don't smear glyphs across the lens */
+    if(want>65) alpha*=clamp((110-want)/45,0,1);   /* giant letters only smear: fade them out */
+    if(alpha<=0.02) continue;
+    if(mat===M_EMIT && A_GL[i]>0.8) alpha=alphaMul*(0.65+0.35*Math.abs(Math.sin(t*1.7+A_PH[i])));
+
+    skX[visN]=px; skY[visN]=py; skD[visN]=vz;
     skR[visN]=cr; skG[visN]=cg; skB[visN]=cb;
-    skA[visN]=alpha; skLvl[visN]=lvl; skCH[visN]=chIdx;
-    visIdx[visN]=i;
-    if(rz2<dmin)dmin=rz2;
-    if(rz2>dmax)dmax=rz2;
+    skA[visN]=alpha; skLvl[visN]=LUT[want|0]; skCH[visN]=chIdx;
+    visIdx[visN]=i; glwBuf[visN]=glw; skW[visN]=A_WD[i];
+    if(vz<dmin) dmin=vz;
     visN++;
   }
 
-  if(visN>1){
-    var nb=1024;
-    var inv=(nb-1)/Math.max(1e-5,dmax-dmin);
-    for(var z0=0;z0<nb;z0++) counts[z0]=0;
-    for(var a1=0;a1<visN;a1++){
-      var bb=((skD[a1]-dmin)*inv)|0;
-      counts[bb]++;
+  /* --- 3D magic sparkles --- */
+  var sparkFade=(1-smoothstep(0.55,0.95,flight)*0.55);
+  for(var p=0;p<PARTS.length;p++){
+    var q=PARTS[p];
+    var ang=q.a+t*q.sp*0.9;
+    var yy=lerp(q.y0,q.y1,0.5+0.5*Math.sin(t*0.32+q.ph));
+    var wx=Math.sin(ang)*q.r, wz=Math.cos(ang)*q.r;
+    var pv=projectWorld(wx,yy,wz,[0,0,0]);
+    if(pv[2]<0.15||pv[2]>40) continue;
+    var ps=focal/pv[2];
+    var sxp=cxPx+pv[0]*ps, syp=cyPx-pv[1]*ps;
+    if(sxp<-30||sxp>glc.width+30||syp<-30||syp>glc.height+30) continue;
+    var tw=Math.abs(Math.sin(t*q.tw*0.5+q.tph));
+    var tw2=tw*tw;
+    var flare=tw2>0.93?((tw2-0.93)/0.07):0;
+    var sz=(q.size*(q.big?1.0:0.7)+flare*4.5)*(0.65+0.55*clamp(6/pv[2],0.2,1.6));
+    var al=(0.22+0.78*tw2)*sparkFade;
+    if(al<0.03) continue;
+    var lv=LUT[clamp(sz,1,120)|0];
+    skX[visN]=sxp; skY[visN]=syp; skD[visN]=pv[2];
+    skR[visN]=q.col[0]; skG[visN]=q.col[1]; skB[visN]=q.col[2];
+    skA[visN]=al; skLvl[visN]=lv; skCH[visN]=gi('*');
+    visIdx[visN]=-1; glwBuf[visN]=0; skW[visN]=1;
+    var gi0=visN;
+    var gsz=sz*(5.0+3.0*flare);
+    if(gsz<120){
+      go=addGlowInst(go,sxp,syp,gsz,q.col[0]/255,q.col[1]/255,q.col[2]/255,(0.16+0.5*flare)*al);
     }
-    var acc=0;
-    for(var b1=0;b1<nb;b1++){ var c1=counts[b1]; counts[b1]=acc; acc+=c1; }
-    for(var a2=0;a2<visN;a2++){
-      var bb2=((skD[a2]-dmin)*inv)|0;
-      order[counts[bb2]++]=a2;
+    if(pv[2]<dmin) dmin=pv[2];
+    visN++;
+    /* faint trail */
+    if(q.big&&al>0.25){
+      for(var tr=1;tr<=2;tr++){
+        var ang2=ang-q.sp*0.9*0.055*tr;
+        var pv2=projectWorld(Math.sin(ang2)*q.r,yy+q.sp*0.02*tr,Math.cos(ang2)*q.r,[0,0,0]);
+        if(pv2[2]<0.15) continue;
+        var ps2=focal/pv2[2];
+        var sx2=cxPx+pv2[0]*ps2, sy2=cyPx-pv2[1]*ps2;
+        skX[visN]=sx2; skY[visN]=sy2; skD[visN]=pv2[2]+0.001;
+        skR[visN]=q.col[0]; skG[visN]=q.col[1]; skB[visN]=q.col[2];
+        skA[visN]=al*(0.30/(tr*1.3)); skLvl[visN]=LUT[clamp(sz*0.7,1,120)|0]; skCH[visN]=gi('*');
+        visIdx[visN]=-1; glwBuf[visN]=0; skW[visN]=1;
+        visN++;
+      }
     }
-  }else if(visN===1){
-    order[0]=0;
   }
 
-  var o=0, go=0;
+  /* --- depth sort (far -> near) --- */
+  if(visN>1){
+    var nb=2048;
+    var dmax=-1e9;
+    for(var a1=0;a1<visN;a1++){ if(skD[a1]>dmax) dmax=skD[a1]; }
+    var inv=(nb-1)/Math.max(1e-5,dmax-dmin);
+    for(var z0=0;z0<nb;z0++) counts[z0]=0;
+    /* bucket 0 = farthest (large vz) so painting order runs far -> near */
+    for(var a2=0;a2<visN;a2++){ var bb=((dmax-skD[a2])*inv)|0; counts[bb]++; }
+    var acc=0;
+    for(var b1=0;b1<nb;b1++){ var c1=counts[b1]; counts[b1]=acc; acc+=c1; }
+    for(var a3=0;a3<visN;a3++){ var bb2=((dmax-skD[a3])*inv)|0; order[counts[bb2]++]=a3; }
+  }else if(visN===1){ order[0]=0; }
+
+  /* --- fill instances --- */
+  var o=0;
   for(var k=0;k<visN;k++){
     var idx=order[k];
     var lv=skLvl[idx];
     var rowD=atlasRows[lv];
     var cwd=rowD.cw, chd=rowD.ch;
     var cxp=skX[idx], cyp=skY[idx];
-    var left=Math.round(cxp-cwd*0.5);
-    var top=Math.round(cyp-chd*0.5);
-    var ndcX=((left+cwd*0.5)/glc.width)*2-1;
-    var ndcY=1-((top+chd*0.5)/glc.height)*2;
-    var uvO=(lv*GLYPHS.length+skCH[idx])*4;
-
-    glyInst[o]=ndcX;
-    glyInst[o+1]=ndcY;
-    glyInst[o+2]=(cwd/glc.width)*2;
-    glyInst[o+3]=(chd/glc.height)*2;
-    glyInst[o+4]=UV[uvO];
-    glyInst[o+5]=UV[uvO+1];
-    glyInst[o+6]=UV[uvO+2];
-    glyInst[o+7]=UV[uvO+3];
-    glyInst[o+8]=skR[idx]/255;
-    glyInst[o+9]=skG[idx]/255;
-    glyInst[o+10]=skB[idx]/255;
-    glyInst[o+11]=skA[idx];
-    o+=12;
+    var uvO=(lv*ATLAS_COLS+skCH[idx])*4;
+    o=addQuadInst(o,cxp,cyp,cwd*skW[idx],chd,uvO,skR[idx]/255,skG[idx]/255,skB[idx]/255,skA[idx]);
 
     var pi=visIdx[idx];
-    var glw=A_GL[pi];
-    if(glw>0&&skA[idx]>0.02&&go+8<=glowInst.length){
-      var gs=chd*(1.20+0.85*glw);
-      glowInst[go]=ndcX;
-      glowInst[go+1]=ndcY;
-      glowInst[go+2]=(gs/glc.width)*2;
-      glowInst[go+3]=(gs/glc.height)*2;
-      glowInst[go+4]=skR[idx]/255;
-      glowInst[go+5]=skG[idx]/255;
-      glowInst[go+6]=skB[idx]/255;
-      glowInst[go+7]=0.30*glw*skA[idx]*(1-0.55*morph);
-      go+=8;
+    var glw=glwBuf[idx];
+    if(pi>=0&&glw>0&&skA[idx]>0.02){
+      var gs=chd*(1.30+0.95*glw);
+      if(gs<130) go=addGlowInst(go,cxp,cyp,gs,skR[idx]/255,skG[idx]/255,skB[idx]/255,0.26*glw*skA[idx]);
     }
+    if(instCount+ o > glyInst.length-24) break;
   }
   instCount=o/12;
-  glowCount=go/8;
 
-  // star aura
-  if(m<0.999){
-    var syp=cyPx-(STAR_Y*cp)*scalePx*(camZ/(camZ+STAR_Y*sp));
-    var sxp=cxPx;
-    if(go+8<=glowInst.length){
-      var ssize=scalePx*1.30;
-      glowInst[go]= (sxp/glc.width)*2-1;
-      glowInst[go+1]=1-(syp/glc.height)*2;
-      glowInst[go+2]=(ssize/glc.width)*2;
-      glowInst[go+3]=(ssize/glc.height)*2;
-      glowInst[go+4]=1; glowInst[go+5]=0.86; glowInst[go+6]=0.42;
-      glowInst[go+7]=0.085*(1-smoothstep(0.2,0.6,m));
-      go+=8;
-      glowCount=go/8;
-    }
+  /* star halo */
+  if(starAlpha>0.02){
+    var hs=STAR_HW*2.0*starScale;
+    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale+0.02*starScale,hs*3.0,1.0,0.86,0.42,0.10*starAlpha);
+    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale,hs*0.9,1.0,0.94,0.60,0.22*starAlpha);
   }
+  glowCount=go/8;
+  return;
 }
 
+/* ============================================================ draw */
 function glDraw(){
+  var useBloom=bloomOK;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, useBloom?sceneTex.f:null);
+  gl.viewport(0,0,glc.width,glc.height);
   gl.clearColor(0,0,0,0);
   gl.clear(gl.COLOR_BUFFER_BIT);
-  if(instCount<=0) return;
+  if(instCount>0){
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
 
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-
-  gl.useProgram(progGlyph);
-  gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);
-  gl.enableVertexAttribArray(locG.corner);
-  gl.vertexAttribPointer(locG.corner,2,gl.FLOAT,false,0,0);
-  gl.vertexAttribDivisor(locG.corner,0);
-  gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);
-  gl.bufferSubData(gl.ARRAY_BUFFER,0,glyInst.subarray(0,instCount*12));
-  gl.enableVertexAttribArray(locG.center);
-  gl.vertexAttribPointer(locG.center,2,gl.FLOAT,false,48,0);
-  gl.vertexAttribDivisor(locG.center,1);
-  gl.enableVertexAttribArray(locG.size);
-  gl.vertexAttribPointer(locG.size,2,gl.FLOAT,false,48,8);
-  gl.vertexAttribDivisor(locG.size,1);
-  gl.enableVertexAttribArray(locG.uv0);
-  gl.vertexAttribPointer(locG.uv0,2,gl.FLOAT,false,48,16);
-  gl.vertexAttribDivisor(locG.uv0,1);
-  gl.enableVertexAttribArray(locG.uv1);
-  gl.vertexAttribPointer(locG.uv1,2,gl.FLOAT,false,48,24);
-  gl.vertexAttribDivisor(locG.uv1,1);
-  gl.enableVertexAttribArray(locG.color);
-  gl.vertexAttribPointer(locG.color,4,gl.FLOAT,false,48,32);
-  gl.vertexAttribDivisor(locG.color,1);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D,texGlyph);
-  gl.uniform1i(uTexGlyph,0);
-  gl.drawArraysInstanced(gl.TRIANGLES,0,6,instCount);
-
-  if(glowCount>0){
-    gl.blendFunc(gl.ONE,gl.ONE);
-    gl.useProgram(progGlow);
+    gl.useProgram(progGlyph);
     gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);
-    gl.enableVertexAttribArray(locW.corner);
-    gl.vertexAttribPointer(locW.corner,2,gl.FLOAT,false,0,0);
-    gl.vertexAttribDivisor(locW.corner,0);
-    gl.bindBuffer(gl.ARRAY_BUFFER,glowBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER,0,glowInst.subarray(0,glowCount*8));
-    gl.enableVertexAttribArray(locW.center);
-    gl.vertexAttribPointer(locW.center,2,gl.FLOAT,false,32,0);
-    gl.vertexAttribDivisor(locW.center,1);
-    gl.enableVertexAttribArray(locW.size);
-    gl.vertexAttribPointer(locW.size,2,gl.FLOAT,false,32,8);
-    gl.vertexAttribDivisor(locW.size,1);
-    gl.enableVertexAttribArray(locW.color);
-    gl.vertexAttribPointer(locW.color,4,gl.FLOAT,false,32,16);
-    gl.vertexAttribDivisor(locW.color,1);
+    gl.enableVertexAttribArray(locG.corner);
+    gl.vertexAttribPointer(locG.corner,2,gl.FLOAT,false,0,0);
+    gl.vertexAttribDivisor(locG.corner,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,instBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,glyInst.subarray(0,instCount*12));
+    gl.enableVertexAttribArray(locG.center);
+    gl.vertexAttribPointer(locG.center,2,gl.FLOAT,false,48,0);
+    gl.vertexAttribDivisor(locG.center,1);
+    gl.enableVertexAttribArray(locG.size);
+    gl.vertexAttribPointer(locG.size,2,gl.FLOAT,false,48,8);
+    gl.vertexAttribDivisor(locG.size,1);
+    gl.enableVertexAttribArray(locG.uv0);
+    gl.vertexAttribPointer(locG.uv0,2,gl.FLOAT,false,48,16);
+    gl.vertexAttribDivisor(locG.uv0,1);
+    gl.enableVertexAttribArray(locG.uv1);
+    gl.vertexAttribPointer(locG.uv1,2,gl.FLOAT,false,48,24);
+    gl.vertexAttribDivisor(locG.uv1,1);
+    gl.enableVertexAttribArray(locG.color);
+    gl.vertexAttribPointer(locG.color,4,gl.FLOAT,false,48,32);
+    gl.vertexAttribDivisor(locG.color,1);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D,texGlow);
-    gl.uniform1i(uTexGlow,0);
-    gl.drawArraysInstanced(gl.TRIANGLES,0,6,glowCount);
+    gl.bindTexture(gl.TEXTURE_2D,texGlyph);
+    gl.uniform1i(uTexGlyph,0);
+    gl.drawArraysInstanced(gl.TRIANGLES,0,6,instCount);
+
+    if(glowCount>0){
+      gl.blendFunc(gl.ONE,gl.ONE);
+      gl.useProgram(progGlow);
+      gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);
+      gl.enableVertexAttribArray(locW.corner);
+      gl.vertexAttribPointer(locW.corner,2,gl.FLOAT,false,0,0);
+      gl.vertexAttribDivisor(locW.corner,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER,glowBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,glowInst.subarray(0,glowCount*8));
+      gl.enableVertexAttribArray(locW.center);
+      gl.vertexAttribPointer(locW.center,2,gl.FLOAT,false,32,0);
+      gl.vertexAttribDivisor(locW.center,1);
+      gl.enableVertexAttribArray(locW.size);
+      gl.vertexAttribPointer(locW.size,2,gl.FLOAT,false,32,8);
+      gl.vertexAttribDivisor(locW.size,1);
+      gl.enableVertexAttribArray(locW.color);
+      gl.vertexAttribPointer(locW.color,4,gl.FLOAT,false,32,16);
+      gl.vertexAttribDivisor(locW.color,1);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,texGlow);
+      gl.uniform1i(uTexGlow,0);
+      gl.drawArraysInstanced(gl.TRIANGLES,0,6,glowCount);
+    }
+  }
+
+  if(useBloom){
+    /* bright pass */
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,bloomTexA.f);
+    gl.viewport(0,0,bloomTexA.w,bloomTexA.h);
+    gl.useProgram(progBright);
+    gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);
+    gl.enableVertexAttribArray(locF);
+    gl.vertexAttribPointer(locF,2,gl.FLOAT,false,0,0);
+    gl.vertexAttribDivisor(locF,0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,sceneTex.t);
+    gl.uniform1i(uBright.src,0);
+    gl.uniform2f(uBright.texel,1/glc.width,1/glc.height);
+    gl.uniform1f(uBright.thresh,0.72);
+    gl.drawArrays(gl.TRIANGLES,0,6);
+
+    /* blur H -> B, V -> A */
+    gl.useProgram(progBlur);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,bloomTexB.f);
+    gl.viewport(0,0,bloomTexB.w,bloomTexB.h);
+    gl.bindTexture(gl.TEXTURE_2D,bloomTexA.t);
+    gl.uniform1i(uBlur.src,0);
+    gl.uniform2f(uBlur.dir,1.0/bloomTexA.w,0);
+    gl.drawArrays(gl.TRIANGLES,0,6);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER,bloomTexA.f);
+    gl.bindTexture(gl.TEXTURE_2D,bloomTexB.t);
+    gl.uniform2f(uBlur.dir,0,1.0/bloomTexB.h);
+    gl.drawArrays(gl.TRIANGLES,0,6);
+
+    /* composite */
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(0,0,glc.width,glc.height);
+    gl.useProgram(progComp);
+    gl.bindBuffer(gl.ARRAY_BUFFER,quadBuf);
+    gl.enableVertexAttribArray(locF);
+    gl.vertexAttribPointer(locF,2,gl.FLOAT,false,0,0);
+    gl.vertexAttribDivisor(locF,0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,sceneTex.t);
+    gl.uniform1i(uComp.scene,0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,bloomTexA.t);
+    gl.uniform1i(uComp.bloom,1);
+    gl.uniform1f(uComp.str,0.80);
+    gl.drawArrays(gl.TRIANGLES,0,6);
+    gl.activeTexture(gl.TEXTURE0);
   }
 }
 
-/* ============================================================ QR canvas */
+/* ============================================================ QR canvas (drawn in projected 3D) */
 var qrCtx=qrC.getContext('2d');
-function roundRect(c,x,y,w,h,r){
-  var rr2=Math.min(r,w*0.5,h*0.5);
-  c.beginPath();
-  c.moveTo(x+rr2,y);
-  c.lineTo(x+w-rr2,y);
-  c.quadraticCurveTo(x+w,y,x+w,y+rr2);
-  c.lineTo(x+w,y+h-rr2);
-  c.quadraticCurveTo(x+w,y+h,x+w-rr2,y+h);
-  c.lineTo(x+rr2,y+h);
-  c.quadraticCurveTo(x,y+h,x,y+h-rr2);
-  c.lineTo(x,y+rr2);
-  c.quadraticCurveTo(x,y,x+rr2,y);
-  c.closePath();
+var _qpts=[[0,0],[0,0],[0,0],[0,0]];
+
+/* exact, snapped grid used once the camera has settled: crisp modules that decode reliably */
+function qrGrid(){
+  if(flight<0.955) return null;
+  var m=QR_SIZE/QN;
+  var ctr=projectPoint(0,QR_Y,0), right=projectPoint(m,QR_Y,0), down=projectPoint(0,QR_Y,m);
+  var mw=Math.abs((right[0]-ctr[0])/DPR), mh=Math.abs((down[1]-ctr[1])/DPR);
+  if(mw<2.5||mh<2.5) return null;
+  var aw=Math.max(2,Math.floor(mw)), ah=Math.max(2,Math.floor(mh));
+  var cx=ctr[0]/DPR, cy=ctr[1]/DPR;
+  return {cx:cx,cy:cy,mw:aw,mh:ah,
+    left:Math.round(cx-aw*(QN/2)), top:Math.round(cy-ah*(QN/2)),
+    size:aw*QN, widths:aw, heights:ah};
 }
+
+function qrScreenRect(){
+  var g=qrGrid();
+  if(g) return {left:g.left,top:g.top,right:g.left+g.mw*QN,bottom:g.top+g.mh*QN,side:g.mw*QN,pts:_qpts,grid:true};
+  var m=QR_SIZE/QN, half=(QN/2)*m;
+  var c=[[-half,-half],[half,-half],[half,half],[-half,half]];
+  var minx=1e9,miny=1e9,maxx=-1e9,maxy=-1e9;
+  for(var i=0;i<4;i++){
+    var s=projectPoint(c[i][0],QR_Y,c[i][1]);
+    var x=s[0]/DPR, y=s[1]/DPR;
+    _qpts[i][0]=x; _qpts[i][1]=y;
+    if(x<minx)minx=x; if(x>maxx)maxx=x;
+    if(y<miny)miny=y; if(y>maxy)maxy=y;
+  }
+  return {left:minx,top:miny,right:maxx,bottom:maxy,side:maxx-minx,pts:_qpts,grid:false};
+}
+
 function drawQRCanvas(){
   var c=qrCtx;
   c.setTransform(DPR,0,0,DPR,0,0);
   c.clearRect(0,0,W,H);
-  if(morph<=0.004) return;
-  var m=morph;
-  var gx=gathSX/DPR, gy=gathSY/DPR;
-  var finalSize=qrMod*0.955;
-  for(var i=0;i<qrTiles.length;i++){
-    var t=qrTiles[i];
-    var v=(m-0.38-t.d*0.22)/0.34;
+  if(flight<0.68) return;
+  var m=QR_SIZE/QN;
+  var appear=smoothstep(0.70,0.97,flight);
+  var ctr=projectPoint(0,QR_Y,0);
+  var cx=ctr[0]/DPR, cy=ctr[1]/DPR;
+  var right=projectPoint(m,QR_Y,0), down=projectPoint(0,QR_Y,m);
+  var modX=(right[0]-ctr[0])/DPR, modY=(down[1]-ctr[1])/DPR;
+  var side=Math.abs(modX)*QN;
+
+  /* soft halo behind the code so it reads as floating in the dark interior */
+  var rg=c.createRadialGradient(cx,cy,0,cx,cy,side*0.95);
+  rg.addColorStop(0,'rgba(96,255,196,'+(0.16*appear).toFixed(3)+')');
+  rg.addColorStop(0.55,'rgba(60,200,170,'+(0.07*appear).toFixed(3)+')');
+  rg.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle=rg;
+  c.fillRect(cx-side,cy-side,side*2,side*2);
+
+  var grid=qrGrid();
+  if(grid){
+    var mw=grid.mw, mh=grid.mh, lx=grid.left, ty=grid.top;
+    for(var i=0;i<qrTiles.length;i++){
+      var tt=qrTiles[i];
+      c.globalAlpha=1;
+      c.fillStyle='rgb('+tt.col[0]+','+tt.col[1]+','+tt.col[2]+')';
+      c.fillRect(lx+tt.c*mw,ty+tt.r*mh,mw,mh);
+    }
+    /* sparkle dust around the code */
+    drawQRDust(c,cx,cy,side,appear);
+    c.globalAlpha=1;
+    return;
+  }
+
+  /* flying in: each module rushes from the interior to its slot */
+  var mw0=Math.abs(modX), mh0=Math.abs(modY);
+  for(var j=0;j<qrTiles.length;j++){
+    var t2=qrTiles[j];
+    var v=(appear-t2.ord*0.020)/0.66;
     if(v<=0) continue;
-    v=v>1?1:v;
+    if(v>1) v=1;
     var e=1-Math.pow(1-v,3);
-    var tx=qrX+(t.c+QUIET+0.5)*qrMod;
-    var ty=qrY+(t.r+QUIET+0.5)*qrMod;
-    var px2=gx+(tx-gx)*e, py2=gy+(ty-gy)*e;
-    var s=(t.solid?qrMod:finalSize)*(0.16+0.84*e);
-    c.globalAlpha=Math.min(1,v*3.4);
-    c.fillStyle='rgb('+t.col[0]+','+t.col[1]+','+t.col[2]+')';
-    if(t.solid&&e>0.995){ c.fillRect(px2-s*0.5,py2-s*0.5,s,s); }
-    else if(t.solid){ c.fillRect(px2-s*0.5,py2-s*0.5,s,s); }
-    else { roundRect(c,px2-s*0.5,py2-s*0.5,s,s,s*0.16); c.fill(); }
+    var tgtX=cx+(t2.c-16)*mw0;
+    var tgtY=cy+(t2.r-16)*mh0;
+    var sc=0.30+0.70*e;
+    var px2=cx+(tgtX-cx)*e;
+    var py2=cy+(tgtY-cy)*e;
+    var w=mw0*sc*0.96, h=mh0*sc*0.96;
+    c.globalAlpha=Math.min(1,v*4);
+    c.fillStyle='rgb('+t2.col[0]+','+t2.col[1]+','+t2.col[2]+')';
+    c.fillRect(px2-w/2,py2-h/2,w,h);
+  }
+  c.globalAlpha=1;
+  drawQRDust(c,cx,cy,side,appear);
+}
+
+function drawQRDust(c,cx,cy,side,appear){
+  var t=Date.now()*0.001;
+  var R=side*0.72;
+  for(var i=0;i<26;i++){
+    var a=t*0.35+i*2.399;
+    var rr=R*(0.72+0.30*Math.sin(i*1.7));
+    var x=cx+Math.cos(a)*rr, y=cy+Math.sin(a)*rr*0.9;
+    var tw=Math.abs(Math.sin(t*1.3+i));
+    var al=appear*(0.18+0.55*tw*tw);
+    c.globalAlpha=al;
+    c.fillStyle=i%3===0?'#ffe2a0':(i%3===1?'#a8fff0':'#eaf6ff');
+    var s=1.1+1.5*tw;
+    c.beginPath(); c.arc(x,y,s,0,6.283); c.fill();
+    if(tw>0.85){
+      c.globalAlpha=al*0.55;
+      c.fillRect(x-s*2.6,y-0.5,s*5.2,1.0);
+      c.fillRect(x-0.5,y-s*2.6,1.0,s*5.2);
+    }
   }
   c.globalAlpha=1;
 }
 
 /* ============================================================ loop */
 var lastT=0, frames=0, fpsT=0, fpsN=0, fps=60;
+var lastFlightCss=-1;
+
+function updateCamera(){
+  var k=kfAt(flight);
+  camEye[0]=k.x; camEye[1]=k.y; camEye[2]=k.z;
+  camPitchCam=k.p;
+  camYawCam=k.w;
+  cameraBasis();
+  setupMatrices();
+}
+
+function setFlightTarget(v){
+  flightTarget=clamp(v,0,1);
+  document.body.classList.toggle('qr',flightTarget>0.5);
+  pillText.textContent=(flightTarget>0.5)?'Tap to return':'Tap the tree to see QR code';
+  lastInteract=performance.now();
+}
 
 function update(dt,now){
-  if(morph<morphTarget){ morph=Math.min(morphTarget,morph+dt/1.25); }
-  else if(morph>morphTarget){ morph=Math.max(morphTarget,morph-dt/1.25); }
-  var tilt=(morph<0.5)?smoothstep(0.02,0.40,morph):(1-smoothstep(0.50,0.88,morph));
-  camTilt=tilt;
-  pitch=0.075-0.46*tilt;
-  var nm=morph>0.5?'qr':'tree';
-  if(nm!==mode){
-    mode=nm;
-    document.body.classList.toggle('qr',mode==='qr');
-    pillText.textContent=(mode==='qr')?'Tap to return':'Tap the tree to see QR code';
+  if(Math.abs(flightTarget-flight)>1e-4){
+    var dir=(flightTarget>flight)?1:-1;
+    flight+=dir*dt/2.55;
+    if(dir>0&&flight>flightTarget) flight=flightTarget;
+    if(dir<0&&flight<flightTarget) flight=flightTarget;
+    document.body.classList.add('flying');
+  }else{
+    flight=flightTarget;
+    document.body.classList.remove('flying');
   }
-  if(!dragging){
+  updateCamera();
+  if(!dragging&&flight<0.02){
     if(yawVel!==0){ yaw+=yawVel*dt; yawVel*=Math.pow(0.0016,dt); if(Math.abs(yawVel)<0.01) yawVel=0; }
-    if(now-lastInteract>2200 && morph<0.02){ yaw+=0.30*dt; }
+    if(now-lastInteract>2400) yaw+=treeSpin*dt;
   }
 }
+
 function loop(now){
   if(!lastT) lastT=now;
   var dt=Math.min(0.05,(now-lastT)/1000);
@@ -1236,7 +1785,7 @@ app.addEventListener('pointerdown',function(e){
   try{ app.setPointerCapture(e.pointerId); }catch(err){}
 });
 app.addEventListener('pointermove',function(e){
-  if(!dragging) return;
+  if(!dragging||flight>0.02) return;
   var dx=e.clientX-downX, dy=e.clientY-downY;
   if(Math.abs(dx)+Math.abs(dy)>4){ moved=1; }
   if(moved){
@@ -1250,8 +1799,8 @@ function endPointer(e){
   if(!dragging) return;
   dragging=false;
   var dt=performance.now()-downT;
-  if(!moved && dt<600){
-    morphTarget=(morphTarget>0.5)?0:1;
+  if(!moved && dt<620){
+    setFlightTarget(flightTarget>0.5?0:1);
   }
   lastInteract=performance.now();
 }
@@ -1259,28 +1808,46 @@ app.addEventListener('pointerup',endPointer);
 app.addEventListener('pointercancel',function(){ dragging=false; });
 pill.addEventListener('click',function(e){
   e.stopPropagation();
-  morphTarget=(morphTarget>0.5)?0:1;
-  lastInteract=performance.now();
+  setFlightTarget(flightTarget>0.5?0:1);
 });
 
-window.addEventListener('resize',function(){ layout(); });
+window.addEventListener('resize',function(){ layout(); updateCamera(); });
 
 /* ============================================================ boot */
 layout();
+updateCamera();
 requestAnimationFrame(loop);
 
 window.__xmas={
+  url:TARGET_URL,
   getState:function(){
-    return {mode:mode,morph:morph,target:morphTarget,yaw:yaw,pitch:pitch,
-      frames:frames,fps:Math.round(fps),points:N,inst:instCount,glow:glowCount,
-      qrSide:qrSide,qrMod:qrMod,scalePx:scalePx,baseFont:ROW*scalePx*1.12,dp:DPR,cwPx:glc.width};
+    return {mode:(flightTarget>0.5?'qr':'tree'),flight:flight,target:flightTarget,
+      yaw:yaw,camYaw:camYawCam,camPitch:camPitchCam,
+      eye:camEye.slice(),frames:frames,fps:Math.round(fps),points:N,inst:instCount,glow:glowCount,
+      scalePx:scalePx,focal:focal,dp:DPR,cwPx:glc.width,bloom:bloomOK,
+      starAlpha:starAlpha,apex:[apexScreen[0]/DPR,apexScreen[1]/DPR],starScale:starScale/DPR};
   },
-  setMorph:function(v){ morph=v; morphTarget=v; mode=(v>0.5)?'qr':'tree';
+  setView:function(y,p){ yaw=y; yawVel=0; dragging=false; lastInteract=performance.now(); },
+  setFlight:function(v){ flight=clamp(v,0,1); flightTarget=flight; updateCamera();
     document.body.classList.toggle('qr',v>0.5);
     pillText.textContent=(v>0.5)?'Tap to return':'Tap the tree to see QR code'; },
-  setView:function(y,p){ yaw=y; yawVel=0; dragging=false; if(p!=null) pitch=p; lastInteract=performance.now(); },
-  getQRScreenRect:function(){ return {left:qrX,top:qrY,right:qrX+qrSide,bottom:qrY+qrSide,side:qrSide,mod:qrMod,tiles:qrTiles.length}; },
-  layout:layout
+  setMode:function(m){ setFlightTarget(m==='qr'?1:0); },
+  getQRScreenRect:qrScreenRect,
+  getStarAnchor:function(){
+    var pr=projectWorld(0,APEX_Y,0,[0,0,0]);
+    var sc=focal/Math.max(0.05,pr[2]);
+    return {apex:[(cxPx+pr[0]*sc)/DPR,(cyPx-pr[1]*sc)/DPR],depth:pr[2],
+      starCenter:[(cxPx+pr[0]*sc)/DPR,(cyPx-pr[1]*sc)/DPR-STAR_BASE*sc/DPR],
+      starScale:sc/DPR,starHW:STAR_HW,starHH:STAR_HH,alpha:starAlpha};
+  },
+  getCamera:function(){ return {eye:camEye.slice(),fwd:camFwd.slice(),up:camUp.slice(),rgt:camRgt.slice(),focal:focal,dp:DPR}; },
+  prof:function(n){
+    n=n||30;
+    var t0=performance.now();
+    for(var i=0;i<n;i++){ buildFrame(performance.now()+i*16); glDraw(); }
+    return {ms:(performance.now()-t0)/n,inst:instCount,glow:glowCount,points:N};
+  },
+  layout:function(){ layout(); updateCamera(); }
 };
 })();
 </script>

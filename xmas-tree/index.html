@@ -208,20 +208,28 @@ function P(x,y,z,nx,ny,nz,mat,r,g,b,glow,tl,sz,spec,rim,ch,wide){
 }
 
 /* ---- 1. foliage : one wide cone, 360° ---- */
+/*  The needles are a jittered lattice: one dot every ~1.6 columns along the
+    circumference (was 2.4, which left visible holes) and every row vertically,
+    with the phase walked per row so the dots never line up into stripes.
+    Character and size vary with the light, so a denser skin still reads as
+    ASCII dots rather than a flat fill. */
 (function(){
+  var SPACING=1.58;
   for(var gy=TOP; gy<=BOT; gy++){
     var hw=halfW(gy);
     if(hw<0.8) continue;
-    var n=Math.max(8,Math.round(2*Math.PI*hw/2.40));
+    var n=Math.max(10,Math.round(2*Math.PI*hw/SPACING));
+    var step=2*Math.PI/n, phase=gy*0.37+0.5*step;
     for(var a=0;a<n;a++){
-      var th=(a/n)*2*Math.PI + gy*0.37;
+      var th=phase+a*step+(rnd()-0.5)*step*0.55;
       var ruf=1+0.010*Math.sin(th*9+gy*0.55);
       var rC=hw*ruf;
       var x=Math.sin(th)*rC*COL, z=Math.cos(th)*rC*COL;
-      var y=yOf(gy)+(rnd()-0.5)*ROW*0.55;
+      var y=yOf(gy)+(rnd()-0.5)*ROW*0.92;
       var gxCell=rC*Math.sin(th);
-      var bough=0.86+0.20*Math.sin(gxCell*0.45+gy*0.65);
-      P(x,y,z, Math.sin(th),0.34,Math.cos(th), M_LEAF, 0,0,0, 0, 1, 1, 0, 0, bough);
+      var bough=0.86+0.20*Math.sin(gxCell*0.45+gy*0.65)+(rnd()-0.5)*0.08;
+      P(x,y,z, Math.sin(th),0.34,Math.cos(th), M_LEAF, 0,0,0, 0, 1,
+        0.94+0.14*rnd(), 0, 0, bough);
     }
   }
 })();
@@ -307,8 +315,8 @@ function drapeGy(i,th){
   return d.gy+d.sag*swagDroop(t);
 }
 /* velvet ramp: dark edge → lit crown slightly above the middle → dark edge */
-var WINE_STOPS=[[0.00,96,9,32],[0.22,150,22,52],[0.40,196,58,88],
-                [0.50,186,44,74],[0.72,146,20,50],[1.00,104,10,34]];
+var WINE_STOPS=[[0.00,108,11,36],[0.22,150,24,56],[0.40,190,54,84],
+                [0.50,178,42,72],[0.72,146,22,52],[1.00,116,13,38]];
 function wineCol(t){
   for(var i=0;i<WINE_STOPS.length-1;i++){
     var a=WINE_STOPS[i], b=WINE_STOPS[i+1];
@@ -320,7 +328,7 @@ function wineCol(t){
   return [86,8,30];
 }
 (function(){
-  var STEPS=44;
+  var STEPS=58;
   for(var i=0;i<DRAPES.length;i++){
     var d=DRAPES[i];
     for(var a=0;a<SWAG_ARCS;a++){
@@ -331,25 +339,77 @@ function wineCol(t){
         var gy=d.gy+d.sag*droop;
         /* gathered at the pins, full and round through the belly */
         var pinch=clamp(Math.min(t,1-t)/0.155,0,1);
-        var halfH=Math.max(0.8,d.hh*(0.62+0.38*pinch));
+        /* the rope is not a machined tube: its radius and its half-height wander
+           a little along the length, which is half of what reads as "soft" */
+        var lump=1+0.055*Math.sin(s*1.9+i*2.3+a*1.1)+0.035*(rnd()-0.5);
+        var halfH=Math.max(0.8,d.hh*(0.62+0.38*pinch))*lump;
         var fold=0.965+0.035*Math.sin(t*Math.PI*3.0+i*1.3);
-        for(var dy=-halfH;dy<=halfH+0.001;dy+=0.60){
+        var bulge=(0.16*Math.sin(s*1.45+a*0.7+i*2.1)+0.10*(rnd()-0.5))*COL;
+        function radAt(gyy){ return (halfW(clamp(gyy,TOP,BOT))*1.020+2.9+0.8*droop)*COL+bulge; }
+        /* ---- the rope itself: unchanged thickness, mohair surface ---- */
+        for(var dy=-halfH;dy<=halfH+0.001;dy+=0.58){
           var tt=clamp((dy+halfH)/(2*halfH),0,1);
           var c=wineCol(tt);
           var gy2=clamp(gy+dy,TOP,BOT-0.35);
-          var r=(halfW(gy2)*1.020+2.9+0.8*droop)*COL;
+          var r=radAt(gy2);
           var y=yOf(gy2);
           /* the roll of the cloth: top edge faces the light, bottom edge falls away */
           var ny=0.78-1.14*tt;
+          /* mohair, not satin: strong per-dot brightness jitter breaks the smooth
+             sheen into a hairy surface, and the outline rows are dimmed so the
+             edge melts into the dark instead of drawing a crisp ribbon line */
+          var hair=0.80+0.38*rnd();
+          if(tt<0.18||tt>0.82) hair*=0.86;
           P(Math.sin(th)*r,y,Math.cos(th)*r, Math.sin(th),ny,Math.cos(th), M_LIT,
-            Math.round(Math.min(255,c[0]*fold)),Math.round(Math.min(255,c[1]*fold)),Math.round(Math.min(255,c[2]*fold)),
-            (tt>0.32&&tt<0.48)?0.03:0, 1.0, 1.0, 0.26, 0.22, SOLID, 2.5);
+            Math.round(Math.min(255,c[0]*fold*hair)),Math.round(Math.min(255,c[1]*fold*hair)),Math.round(Math.min(255,c[2]*fold*hair)),
+            (tt>0.30&&tt<0.50)?0.02:0, 1.0, 0.94+0.14*rnd(), 0.08, 0.10, SOLID, 2.4);
         }
-        /* satin glints riding the belly of the swag */
-        if((s%6)===0 && t>0.18 && t<0.82){
-          var rc=(halfW(clamp(gy,TOP,BOT))*1.022+2.9+0.8*droop)*COL;
-          P(Math.sin(th)*rc,yOf(clamp(gy,TOP,BOT))+0.05,Math.cos(th)*rc, Math.sin(th),0.2,Math.cos(th), M_EMIT,
-            255,204,216, 0.40, 1.0, 1.10, 0, 0, gi('*'));
+        /* ---- soft shoulder : a feather of smaller dots just past each edge -- */
+        for(var sh=0;sh<4;sh++){
+          var topS=(sh<2);
+          var off=(topS?-1:1)*(halfH+0.26+0.46*rnd());
+          var ttS=topS?(0.03+0.13*rnd()):(0.84+0.13*rnd());
+          var cS=wineCol(ttS);
+          var gyS=clamp(gy+off,TOP,BOT-0.30);
+          var lumS=0.46+0.52*rnd();
+          var thS=th+(rnd()-0.5)*0.030, rS=radAt(gyS)+(rnd()-0.5)*0.12;
+          P(Math.sin(thS)*rS,yOf(gyS),Math.cos(thS)*rS,
+            Math.sin(th),0.15+0.6*rnd(),Math.cos(th), M_LIT,
+            Math.round(cS[0]*lumS),Math.round(cS[1]*lumS),Math.round(cS[2]*lumS),
+            0, 1.0, 0.34+0.22*rnd(), 0, 0.04, gi(rnd()<0.7?'.':':'));
+        }
+        /* ---- chenille hairs ------------------------------------------------
+           Short hairs standing off the rope in every direction.  They reach
+           0.3-1.9 rows past the old outline at most, get thinner and dimmer
+           toward the tip, and mostly wear the dark shadowed wine, so the swag
+           gains no bulk - only a soft, hairy silhouette.  A few pale hairs
+           catch the light, which is what makes a mohair garland read as soft. */
+        for(var f=0;f<9;f++){
+          var top=(f%2===0);
+          var len=0.30+1.70*rnd()*rnd();
+          var tt3=top?(0.02+0.22*rnd()):(0.76+0.22*rnd());
+          var c3=wineCol(tt3);
+          var thH=th+(rnd()-0.5)*0.034;
+          var gyH=clamp(gy+(top?-1:1)*(halfH+len),TOP,BOT-0.22);
+          var rH=radAt(gyH)+(rnd()-0.5)*0.20;
+          var lum3=(0.55+0.55*rnd())*(1-0.22*(len/2.0));
+          var pale=(rnd()>0.76);
+          if(pale) lum3=0.60+0.40*rnd();
+          var chH=rnd()<0.62?'.':(rnd()<0.5?':':'~');
+          P(Math.sin(thH)*rH,yOf(gyH),Math.cos(thH)*rH, Math.sin(thH),0.10+0.75*rnd(),Math.cos(thH), M_LIT,
+            pale?Math.round(232*lum3):Math.round(c3[0]*lum3),
+            pale?Math.round(168*lum3):Math.round(c3[1]*lum3),
+            pale?Math.round(182*lum3):Math.round(c3[2]*lum3),
+            pale?0.05:0, 1.0, 0.38+0.32*rnd()*(1-0.4*(len/2.0)), 0, pale?0.12:0.04, gi(chH));
+        }
+        /* fine glossy flecks of the pile, scattered - not a satin stripe */
+        if((s%3)===0 && t>0.10 && t<0.90){
+          var gyf=clamp(gy+(rnd()-0.5)*halfH*1.5,TOP,BOT-0.28);
+          var rcf=radAt(gyf)+(rnd()-0.5)*0.16;
+          var thF=th+(rnd()-0.5)*0.020;
+          P(Math.sin(thF)*rcf,yOf(gyf),Math.cos(thF)*rcf,
+            Math.sin(th),0.2+0.6*rnd(),Math.cos(th), M_EMIT,
+            255,190,206, 0.20+0.22*rnd(), 1.0, 0.44+0.28*rnd(), 0, 0, gi('*'));
         }
       }
       /* the gathered knot where two arches are pinned together */
@@ -830,42 +890,97 @@ var APEX_Y=0, BASE_Y=0, SCENE_H=10, SCENE_W=9.2, STAR_TOP=0, TREE_MIN_Y=-4.3, BO
   STAR_TOP=0;
 })();
 
-/* ---- 8. star : billboard anchored exactly on the apex (same 3D transform) ---- */
-var STAR_I0=0, STAR_I1=0, STAR_HW=0.90, STAR_HH=0.98, STAR_BASE=0.30;
+/* ---- 8. star : a true 3-D five-point star solid, welded to the apex ----
+ *  Two identical star blades crossed at 90 degrees (the classic 3-D topper
+ *  ornament), each a closed solid: a ten-vertex star rim (five tips at 1.0,
+ *  five valleys at 0.40) in its own plane, a shallow faceted crown on each face
+ *  and a real rim wall carrying the thickness between them.
+ *  Both blades are generated in the tree's local frame and turned by the very
+ *  same yaw matrix as the tree, so they can never drift from the apex.  Because
+ *  the blades are crossed, one of them always shows its face: when the tree has
+ *  turned a blade edge-on the other one is square to the viewer, and at 45
+ *  degrees their projections coincide into a single, denser star.
+ */
+var STAR_I0=0, STAR_I1=0, STAR_HW=1.00, STAR_HH=1.08, STAR_BASE=0.30, STAR_TH=0.17, STAR_BEV=0.26;
 (function(){
-  var hw=STAR_HW, hh=STAR_HH;
+  var hw=STAR_HW, hh=STAR_HH, NPT=10, i;
   var poly=[];
-  for(var i=0;i<10;i++){
+  for(i=0;i<NPT;i++){
     var ang=Math.PI/2+i*Math.PI/5;
-    var rad=(i%2===0)?1:0.355;
+    var rad=(i%2===0)?1:0.40;
     poly.push([Math.cos(ang)*hw*rad, Math.sin(ang)*hh*rad]);
   }
   function inPoly(px,py){
-    var inside=false, j=poly.length-1;
-    for(var i2=0;i2<poly.length;i2++){
+    var inside=false, j=NPT-1;
+    for(var i2=0;i2<NPT;i2++){
       var xi=poly[i2][0], yi=poly[i2][1], xj=poly[j][0], yj=poly[j][1];
       if(((yi>py)!==(yj>py))&&(px<(xj-xi)*(py-yi)/(yj-yi+1e-9)+xi)) inside=!inside;
       j=i2;
     }
     return inside;
   }
-  var cx0=0.058, cy0=0.070;
+  var cx0=0.050, cy0=0.060;
   STAR_I0=pX.length;
-  var scx=hw*1.0, scy=hh*0.32+STAR_BASE;   /* star centre above the apex */
-  for(var gy=-13;gy<=13;gy++){
-    for(var gx=-14;gx<=14;gx++){
-      var lx=gx*cx0, ly=gy*cy0+STAR_BASE;
-      if(!inPoly(lx,ly-STAR_BASE)) continue;
-      var d=Math.hypot(lx/hw,(ly-STAR_BASE)/hh);
-      var sh=clamp(1-d*0.5,0.42,1);
-      for(var zi=0;zi<2;zi++){
-        var ch=[16,17,18,22,23,20][(rnd()*6)|0];
-        var gg=(zi===0?0.36:0.18)*(sh>0.5?1:0.45);
-        P(lx, ly, zi===0?0.018:-0.032, 0,0.2,1, M_STAR,
-          255, Math.round(222+33*sh), Math.round(120+110*sh), gg, 1.0, 1.1, 0.4, 0, ch);
+  function blade(quarter){          /* quarter=0 faces +Z, 1 faces +X */
+    /* star-local (x, y, z) -> tree-local, rotated a quarter turn about Y */
+    function put(x,y,z,nx,ny,nz,glow,sz,heat,r,g,b){
+      var X, Z, NX, NZ;
+      if(quarter){ X=z; Z=-x; NX=nz; NZ=-nx; } else { X=x; Z=z; NX=nx; NZ=nz; }
+      P(X, APEX_Y+STAR_BASE+y, Z, NX, ny, NZ, M_STAR, r, g, b, glow, 1.0, sz, heat, 0, quarter, 1);
+    }
+    /* ---- the two faces ---- */
+    for(var gy=-18;gy<=18;gy++){
+      for(var gx=-20;gx<=20;gx++){
+        var lx=gx*cx0, ly=gy*cy0;                   /* around the star's centre */
+        if(!inPoly(lx,ly)) continue;
+        var k=-1, w0=0, w1=0, w2=0, A=null, B=null;
+        for(k=0;k<NPT;k++){
+          A=poly[k]; B=poly[(k+1)%NPT];
+          var den=A[1]*B[0]-A[0]*B[1];
+          if(Math.abs(den)<1e-9) continue;
+          w1=(ly*B[0]-lx*B[1])/den;
+          w2=(lx*A[1]-ly*A[0])/den;
+          w0=1-w1-w2;
+          if(w1>=-0.03&&w2>=-0.03&&w0>=-0.03) break;
+        }
+        if(k>=NPT||!A) continue;
+        w0=clamp(w0,0,1); w1=clamp(w1,0,1); w2=clamp(w2,0,1);
+        var wsum=w0+w1+w2; if(wsum<1e-6) continue;
+        w0/=wsum; w1/=wsum; w2/=wsum;
+        var heat=w0;                                /* 1 on the crown, 0 on the rim */
+        var fx=STAR_BEV*(B[1]-A[1]), fy=STAR_BEV*(A[0]-B[0]), fz=A[0]*B[1]-A[1]*B[0];
+        var fl=Math.sqrt(fx*fx+fy*fy+fz*fz)||1; fx/=fl; fy/=fl; fz/=fl;
+        var zf=STAR_TH+heat*STAR_BEV;
+        var mul=0.90+0.18*heat;                      /* crowns a touch brighter */
+        var gg=0.20+0.16*heat;
+        put(lx, ly,  zf,  fx,  fy,  fz, gg, 1.02, heat,
+            Math.round(255*mul), Math.round(232*mul), Math.round(18*mul));
+        put(lx, ly, -zf, -fx, -fy, -fz, gg*0.6, 1.02, heat,
+            Math.round(255*mul), Math.round(226*mul), Math.round(16*mul));
+      }
+    }
+    /* ---- the rim wall : the thickness itself, so the edge looks like a solid -- */
+    for(var e=0;e<NPT;e++){
+      var A2=poly[e], B2=poly[(e+1)%NPT];
+      var dxw=B2[0]-A2[0], dyw=B2[1]-A2[1];
+      var lenw=Math.sqrt(dxw*dxw+dyw*dyw)||1;
+      var nxw=dyw/lenw, nyw=-dxw/lenw;
+      var mxw=(A2[0]+B2[0])*0.5, myw=(A2[1]+B2[1])*0.5;
+      if(nxw*mxw+nyw*myw<0){ nxw=-nxw; nyw=-nyw; }
+      var nseg=Math.max(3,Math.round(lenw/0.052));
+      for(var w2i=0;w2i<=nseg;w2i++){
+        var tw=w2i/nseg;
+        var wx=A2[0]+dxw*tw, wyw=A2[1]+dyw*tw;
+        for(var zi=0;zi<3;zi++){
+          var zw=(-1+zi)*STAR_TH;
+          put(wx, wyw, zw, nxw, nyw, 0.12, 0.05, 0.92, 0.45,
+              196, 150+10*zi, 8+6*zi);
+        }
       }
     }
   }
+  blade(0);
+  blade(1);
   STAR_I1=pX.length;
   STAR_TOP=STAR_BASE+hh;
   SCENE_H=(APEX_Y+STAR_TOP+0.35)-TREE_MIN_Y;
@@ -1582,6 +1697,8 @@ var glwBuf=new Float32Array(N+6000);
 
 var instCount=0, glowCount=0;
 var starAlpha=1, starScreen=[0,0], starScale=1, apexScreen=[0,0], apexDepth=13;
+var starBB=[1e9,1e9,-1e9,-1e9];       /* projected star extents, px (device) */
+var blade2Alpha=1;                    /* the cross blade steps aside in the dive */
 var frameFocal=focal;
 
 function addQuadInst(o,px,py,pw,ph,uvO,r,g,b,a){
@@ -1614,6 +1731,7 @@ function buildFrame(now){
   var t=(now+TIME_OFF)*0.001;
   var baseFont=ROW*scalePx*1.12;      /* px per text row at the reference plane */
   var dmin=1e9;
+  starBB[0]=1e9; starBB[1]=1e9; starBB[2]=-1e9; starBB[3]=-1e9;
 
   var visN=0, go=0;
 
@@ -1622,6 +1740,7 @@ function buildFrame(now){
   var depthBase=sceneDist+2.2;
 
   /* --- apex / star anchor (same camera transform as everything else) --- */
+  blade2Alpha=1-smoothstep(0.10,0.40,flight);
   var av=projectWorld(0,APEX_Y,0,[0,0,0]);
   apexDepth=av[2];
   apexScreen[0]=cxPx+av[0]*focal/Math.max(0.05,av[2]);
@@ -1635,18 +1754,50 @@ function buildFrame(now){
     var alphaMul=1, sizeMul=1;
 
     if(i>=STAR_I0 && i<STAR_I1){
-      /* star: billboard pinned to the apex, projected with the same camera */
+      /* star: a real 3-D solid in the tree's own frame - the very same yaw
+         matrix turns it, so it can never be left behind by the tree */
       if(starAlpha<=0.01) continue;
-      var sx0=A_X[i]*starScale;
-      var sy0=A_Y[i]*starScale;
-      var px0=apexScreen[0]+sx0;
-      var py0=apexScreen[1]-sy0;
-      if(px0<-40||px0>glc.width+40||py0<-40||py0>glc.height+40) continue;
-      var sh0=(A_Y[i]+STAR_TOP)/(STAR_TOP*2);
-      skX[visN]=px0; skY[visN]=py0; skD[visN]=apexDepth-0.55-(A_Z[i]>0?0.05:0.02);
-      skR[visN]=255; skG[visN]=Math.round(228+26*sh0); skB[visN]=Math.round(18+34*sh0);
-      skA[visN]=starAlpha; skLvl[visN]=LUT[clamp(0.058*starScale*1.05,1,240)|0];
-      skCH[visN]=A_CH[i]; visIdx[visN]=i; glwBuf[visN]=A_GL[i]*starAlpha; skW[visN]=1;
+      var b2f=(A_CH[i]===1)?blade2Alpha:1;
+      if(b2f<=0.02) continue;
+      var stx=A_X[i], sty=A_Y[i], stz=A_Z[i];
+      var svx=M00*stx+M01*sty+M02*stz+T0;
+      var svy=M10*stx+M11*sty+M12*stz+T1;
+      var svz=M20*stx+M21*sty+M22*stz+T2;
+      if(svz<0.35) continue;
+      var spersp=focal/svz;
+      var spx=cxPx+svx*spersp, spy=cyPx-svy*spersp;
+      if(spx<starBB[0])starBB[0]=spx; if(spx>starBB[2])starBB[2]=spx;
+      if(spy<starBB[1])starBB[1]=spy; if(spy>starBB[3])starBB[3]=spy;
+      var snx=M00*A_NX[i]+M01*A_NY[i]+M02*A_NZ[i];
+      var sny=M10*A_NX[i]+M11*A_NY[i]+M12*A_NZ[i];
+      var snz=M20*A_NX[i]+M21*A_NY[i]+M22*A_NZ[i];
+      if(snz>0.02) continue;                     /* this facet faces away */
+      var snl=snx*LXv+sny*LYv+snz*LZv; if(snl<0) snl=0;
+      var heat2=A_SPEC[i];
+      var rimf=1-Math.abs(snz); rimf=rimf*rimf*rimf;
+      var dith=0.95+0.09*(A_PH[i]*0.159154943);
+      var tl2=0.28+0.92*snl;
+      /* the chamfered outline catches the light: a crisp bright ridge around
+         the five points is what makes the star read as a cut solid */
+      var edge=(heat2<0.14)?(1-heat2/0.14):0;
+      /* neon yellow: full-strength core, amber where the facet turns away;
+         blue is held low so the five points never bleach into white */
+      var sr=255;
+      var sg=Math.min(252,(192+64*tl2+16*heat2+14*rimf+18*edge)*dith);
+      var sb=Math.min(142,(10+64*tl2*tl2+44*heat2*tl2+30*rimf+24*edge)*dith);
+      var slum=0.299*sr+0.587*sg+0.114*sb;
+      var srp=A_PH[i]*0.159154943;
+      /* keep to the medium/dense part of the alphabet: the star is a solid, so
+         sparse punctuation would read as holes punched in the facets */
+      var sch;
+      if(slum>165) sch=16+((srp*6)|0);
+      else sch=9+((srp*7)|0);
+      var swant=baseFont*(13.0/svz)*A_SZ[i];
+      if(swant<1) swant=1; else if(swant>110) swant=110;
+      skX[visN]=spx; skY[visN]=spy; skD[visN]=svz-0.30;
+      skR[visN]=sr; skG[visN]=sg; skB[visN]=sb;
+      skA[visN]=starAlpha*b2f; skLvl[visN]=LUT[swant|0]; skCH[visN]=sch;
+      visIdx[visN]=i; glwBuf[visN]=A_GL[i]*starAlpha; skW[visN]=1;
       if(skD[visN]<dmin) dmin=skD[visN];
       visN++;
       continue;
@@ -1678,13 +1829,14 @@ function buildFrame(now){
     var cr,cg,cb,chIdx,glw=0;
 
     if(mat===M_LEAF){
-      var shf=(0.32+0.80*ndl)*A_LIT[i]*(0.72+0.28*dsh)*backMul;
-      /* deep, rich Christmas green (still bright enough to read the needles) */
-      cr=10*shf; cg=(118+64*ndl)*shf; cb=(42+22*ndl)*shf;
+      var shf=(0.44+0.72*ndl)*A_LIT[i]*(0.74+0.26*dsh)*backMul;
+      /* deep fir green with life in it: emerald mid-tones that stay readable
+         against the black sky, dark at the shaded boughs, never neon */
+      cr=12*shf; cg=(122+56*ndl)*shf; cb=(62+32*ndl)*shf;
       var lum=0.299*cr+0.587*cg+0.114*cb;
       var rp=A_PH[i]*0.159154943;
-      if(lum>150) chIdx=15+((rp*8)|0);
-      else if(lum>70) chIdx=8+((rp*8)|0);
+      if(lum>172) chIdx=15+((rp*8)|0);
+      else if(lum>86) chIdx=8+((rp*8)|0);
       else chIdx=(rp*9)|0;
     }else if(mat===M_EMIT){
       var esh=(0.84+0.26*ndl)*A_LIT[i];
@@ -1812,11 +1964,20 @@ function buildFrame(now){
   }
   instCount=o/12;
 
-  /* star halo : neon yellow, no white wash */
+  /* star halo : a strong neon-yellow bloom that keeps the star alive even when
+     a facet is turned edge-on, but never washes the five points white */
   if(starAlpha>0.02){
-    var hs=STAR_HW*2.0*starScale;
-    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale+0.02*starScale,hs*3.0,1.0,0.90,0.10,0.13*starAlpha);
-    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale,hs*0.9,1.0,0.96,0.22,0.26*starAlpha);
+    var scxs,scys,srad;
+    if(starBB[2]>starBB[0]&&starBB[3]>starBB[1]){
+      scxs=(starBB[0]+starBB[2])*0.5; scys=(starBB[1]+starBB[3])*0.5;
+      srad=Math.max(starBB[2]-starBB[0],starBB[3]-starBB[1])*0.5;
+    }else{
+      scxs=apexScreen[0]; scys=apexScreen[1]-STAR_BASE*starScale;
+      srad=STAR_HW*starScale;
+    }
+    if(srad<STAR_HW*starScale*0.35) srad=STAR_HW*starScale*0.35;
+    go=addGlowInst(go,scxs,scys,srad*3.4,1.0,0.86,0.06,0.15*starAlpha);
+    go=addGlowInst(go,scxs,scys,srad*1.6,1.0,0.94,0.16,0.24*starAlpha);
   }
   glowCount=go/8;
   return;
@@ -2222,9 +2383,11 @@ function onPill(target){
 }
 
 /* --- mouse / pen --- */
+var sawPointer=false;
 app.addEventListener('pointerdown',function(e){
   if(e.pointerType==='touch') return;
   if(onPill(e.target)) return;
+  sawPointer=true;
   dragBegin(e.clientX,e.clientY);
   try{ app.setPointerCapture(e.pointerId); }catch(err){}
   if(e.cancelable) e.preventDefault();
@@ -2263,8 +2426,47 @@ app.addEventListener('touchend',function(e){
 },{passive:false});
 app.addEventListener('touchcancel',function(){ dragging=false; });
 
+/* --- mouse fallback : browsers without pointer events still drag --- */
+app.addEventListener('mousedown',function(e){
+  if(sawPointer) return;                            /* pointer events are alive */
+  if(onPill(e.target)) return;
+  dragBegin(e.clientX,e.clientY);
+  if(e.cancelable) e.preventDefault();
+},{passive:false});
+app.addEventListener('mousemove',function(e){
+  if(sawPointer||!dragging) return;
+  dragMove(e.clientX,e.clientY);
+},{passive:false});
+app.addEventListener('mouseup',function(e){
+  if(sawPointer) return;
+  dragEnd();
+});
+
+/* --- trackpad two-finger slide / wheel : turn the tree on a PC ----------
+ *  A horizontal two-finger slide (wheel deltaX) is the natural gesture; a plain
+ *  vertical scroll also turns it, more gently, so either way works.  Registered
+ *  non-passive and prevented, which stops the browser's swipe-back history
+ *  gesture and any page scroll while the tree is under the fingers.
+ */
+var WHEEL_SENS=0.0052;
+app.addEventListener('wheel',function(e){
+  if(e.ctrlKey||onPill(e.target)) return;          /* leave pinch-zoom alone */
+  if(e.cancelable) e.preventDefault();
+  if(flight>0.02||dragging) return;                 /* the finale plays alone */
+  var dx=e.deltaX, dy=e.deltaY;
+  if(e.deltaMode===1){ dx*=18; dy*=18; }
+  else if(e.deltaMode===2){ dx*=400; dy*=400; }
+  var d=(Math.abs(dx)>=Math.abs(dy))?dx:dy*0.62;
+  if(Math.abs(d)<0.4) return;
+  if(d>160) d=160; else if(d<-160) d=-160;
+  yaw+=d*WHEEL_SENS;
+  yawVel=clamp(yawVel+d*0.10,-6,6);
+  lastInteract=performance.now();
+},{passive:false});
+
 /* a drag that leaves the window must not stay stuck */
 window.addEventListener('pointerup',function(e){ if(!dragging) return; if(e.pointerType==='touch') return; dragEnd(); });
+window.addEventListener('mouseup',function(){ if(sawPointer&&dragging) dragEnd(); });
 window.addEventListener('blur',function(){ dragging=false; });
 
 document.addEventListener('gesturestart',function(e){ e.preventDefault(); },{passive:false});
@@ -2327,10 +2529,17 @@ window.__xmas={
     var sc=focal/Math.max(0.05,a[2]);
     var cx=(cxPx+a[0]*sc)/DPR, cy=(cyPx-a[1]*sc)/DPR;
     var hw=STAR_HW*sc/DPR;
-    /* the star's own pixels run from -0.61 to +1.21 world above the apex */
-    return {cx:cx,cy:cy,left:cx-hw*0.95,right:cx+hw*0.95,
-      top:cy-1.21*sc/DPR,bottom:cy+0.61*sc/DPR,
+    /* the star's real projected extent (built from its own 3-D dots) */
+    var has=(starBB[2]>starBB[0]&&starBB[3]>starBB[1]);
+    return {cx:cx,cy:cy,
+      left:has?starBB[0]/DPR:cx-hw*0.95, right:has?starBB[2]/DPR:cx+hw*0.95,
+      top:has?starBB[1]/DPR:cy-1.21*sc/DPR, bottom:has?starBB[3]/DPR:cy+0.61*sc/DPR,
       depth:a[2],scale:sc/DPR,alpha:starAlpha,vw:W,vh:H};
+  },
+  getStarFacets:function(){
+    /* how many star dots are facing us, and the star's own centre depth */
+    return {points:STAR_I1-STAR_I0,box:[starBB[0]/DPR,starBB[1]/DPR,starBB[2]/DPR,starBB[3]/DPR],
+      alpha:starAlpha,yaw:yaw};
   },
   prof:function(n){
     n=n||30;

@@ -10,14 +10,23 @@
 <title>Christmas Tree</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23000000'/%3E%3Ctext x='16' y='25' font-size='24' text-anchor='middle' fill='%23f5cf5a' font-family='monospace'%3E*%3C/text%3E%3C/svg%3E">
 <style>
-  html,body{ margin:0; height:100%; background:#000; overflow:hidden; }
+  html,body{ margin:0; height:100%; background:#000; overflow:hidden;
+    touch-action:none; overscroll-behavior:none; -webkit-text-size-adjust:100%; }
   body{
     color:#eae7df; -webkit-user-select:none; user-select:none; touch-action:none;
     overscroll-behavior:none; -webkit-tap-highlight-color:transparent;
+    -webkit-touch-callout:none;
     font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue","Hiragino Sans","Yu Gothic UI",sans-serif;
   }
-  #app{ position:fixed; inset:0; background:#000; overflow:hidden; }
-  canvas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  /* the drag surface: touch-action must sit on the element that takes the touch
+     (Safari ignores it when it is only on an ancestor), and the canvases must not
+     swallow the gesture, so they are click-through */
+  #app{ position:fixed; inset:0; background:#000; overflow:hidden;
+    touch-action:none; -webkit-user-select:none; user-select:none;
+    -webkit-touch-callout:none; -webkit-user-drag:none; cursor:grab; }
+  #app:active{ cursor:grabbing; }
+  canvas{ position:absolute; inset:0; width:100%; height:100%; display:block;
+    pointer-events:none; touch-action:none; -webkit-user-drag:none; -webkit-user-select:none; }
   #snow{ z-index:1; }
   #gl{ z-index:2; }
   #qr{ z-index:3; }
@@ -235,24 +244,24 @@ function P(x,y,z,nx,ny,nz,mat,r,g,b,glow,tl,sz,spec,rim,ch,wide){
   }
 })();
 
-/* ---- 2. five silver garlands (tinsel rope: three solid strands, travelling glint) ---- */
-var SILVER_BANDS=[[0.27,0.20],[0.42,0.34],[0.58,0.49],[0.74,0.65],[0.90,0.81]];
+/* ---- 2. three silver-white garlands : left edge to right edge, a little lower on the right ---- */
+var SILVER_BANDS=[[0.315,0.250],[0.515,0.450],[0.715,0.650]];
 function silverGyAt(b,th){
   var gyL=TOP+SILVER_BANDS[b][0]*(BOT-TOP);
   var gyR=TOP+SILVER_BANDS[b][1]*(BOT-TOP);
   var t=(Math.sin(th)+1)*0.5;
-  return gyR*(1-t)+gyL*t+5.5*Math.sin(t*Math.PI);
+  return gyR*(1-t)+gyL*t+5.2*Math.sin(t*Math.PI);
 }
 (function(){
   var BANDS=SILVER_BANDS;
   for(var b=0;b<BANDS.length;b++){
     var gyL=TOP+BANDS[b][0]*(BOT-TOP);
     var gyR=TOP+BANDS[b][1]*(BOT-TOP);
-    var steps=Math.max(90,Math.round(2*Math.PI*MAXHW/1.95));
+    var steps=Math.max(110,Math.round(2*Math.PI*MAXHW/1.85));
     for(var s=0;s<steps;s++){
       var th=s/steps*2*Math.PI;
       var t=(Math.sin(th)+1)*0.5;
-      var gy=gyR*(1-t)+gyL*t+5.5*Math.sin(t*Math.PI);
+      var gy=gyR*(1-t)+gyL*t+5.2*Math.sin(t*Math.PI);
       var twist=0.5+0.5*Math.sin(s*0.52+b*1.7);
       var glint=Math.pow(twist,3.0);
       for(var d=0;d<3;d++){
@@ -262,9 +271,9 @@ function silverGyAt(b,th){
         /* metal: dark lower strand, bright upper strand, glint sweeping along the rope */
         var base=(d===0)?1.0:((d===1)?0.74:0.48);
         var lum=base*(0.80+0.24*glint)+0.26*glint;
-        var cr=Math.round(Math.min(255,108*lum+34*glint));
-        var cg=Math.round(Math.min(255,120*lum+36*glint));
-        var cb=Math.round(Math.min(255,142*lum+40*glint));
+        var cr=Math.round(Math.min(255,152*lum+86*glint));
+        var cg=Math.round(Math.min(255,164*lum+90*glint));
+        var cb=Math.round(Math.min(255,188*lum+96*glint));
         P(Math.sin(th)*r,y,Math.cos(th)*r, Math.sin(th),0.18,Math.cos(th), M_LIT,
           cr,cg,cb, glint>0.60?0.16*glint:0, 1.0, 1.12, 0.55, 0.6, SOLID, 2.4);
       }
@@ -278,68 +287,80 @@ function silverGyAt(b,th){
   }
 })();
 
-/* ---- 3. five wine-red satin drapes : spiral wraps with four soft, deep waves ---- */
-var DRAPES=[];
-var DRAPE_WAVES=4;
+/* ---- 3. wine-red satin swags : four rows, each two arches across the front ---- */
+/*  Every row is a catenary swag pinned at the sides and hanging in the middle:
+    4 arcs per turn, so the front shows two even, rounded arches (案C).
+    No spirals, no small serpentine waves. */
+var DRAPES=[], SWAG_ARCS=4;
 (function(){
-  var ND=4, span=(BOT-TOP-14)/ND;
-  for(var i=0;i<ND;i++){
-    DRAPES.push({gy0:TOP+2.5+span*i*0.96, gySpan:span*1.02,
-      waves:DRAPE_WAVES, phase:i*1.72+0.55, hh:4+(i>1?1:0)});
+  /*        height   sag(rows)  thickness */
+  var spec=[[0.155, 4.6, 1.60],[0.345, 8.4, 1.70],[0.555,11.2, 1.80],[0.765,13.4, 1.90]];
+  for(var i=0;i<spec.length;i++){
+    DRAPES.push({gy:TOP+spec[i][0]*(BOT-TOP), sag:spec[i][1], hh:spec[i][2]});
   }
 })();
-function drapeAmp(gy){
-  var rad=Math.max(0.14,halfW(gy)*COL);
-  return clamp(rad*0.335/ROW, 2.2, 12.5);        /* rows: deeper on the wide boughs, never slack */
-}
-function drapeWave(u){                           /* heavy, broad valleys; quick soft crests */
-  var c=0.5+0.5*Math.cos(u*Math.PI*2);
-  return Math.pow(c,1.55);
-}
+function swagDroop(t){ return Math.pow(Math.sin(Math.PI*t),1.35); }
 function drapeGy(i,th){
   var d=DRAPES[i];
   var u=((th/(Math.PI*2))%1+1)%1;
-  var gy=d.gy0+d.gySpan*u;
-  var wp=u*d.waves+d.phase+0.38*Math.sin(u*2.3+d.phase*1.7);
-  return gy+drapeAmp(gy)*drapeWave(wp);
+  var a=Math.floor(u*SWAG_ARCS), t=u*SWAG_ARCS-a;
+  return d.gy+d.sag*swagDroop(t);
+}
+/* velvet ramp: dark edge → lit crown slightly above the middle → dark edge */
+var WINE_STOPS=[[0.00,96,9,32],[0.22,150,22,52],[0.40,196,58,88],
+                [0.50,186,44,74],[0.72,146,20,50],[1.00,104,10,34]];
+function wineCol(t){
+  for(var i=0;i<WINE_STOPS.length-1;i++){
+    var a=WINE_STOPS[i], b=WINE_STOPS[i+1];
+    if(t<=b[0]){
+      var f=clamp((t-a[0])/Math.max(1e-6,b[0]-a[0]),0,1);
+      return [a[1]+(b[1]-a[1])*f, a[2]+(b[2]-a[2])*f, a[3]+(b[3]-a[3])*f];
+    }
+  }
+  return [86,8,30];
 }
 (function(){
-  var steps=Math.max(200,Math.round(2*Math.PI*MAXHW/1.95));
+  var STEPS=44;
   for(var i=0;i<DRAPES.length;i++){
     var d=DRAPES[i];
-    for(var s=0;s<=steps;s++){
-      var th0=s/steps;
-      var th=th0*Math.PI*2;
-      var gy=drapeGy(i,th);
-      /* both ends tuck into the needles so the wrap has no hard cut */
-      var taper=clamp(Math.min(th0,1-th0)/0.055,0,1);
-      var halfH=Math.max(0,Math.round(d.hh*(0.20+0.80*taper)));
-      var wp2=((th/(Math.PI*2))%1)*d.waves+d.phase+0.38*Math.sin(((th/(Math.PI*2))%1)*2.3+d.phase*1.7);
-      var sagW=drapeWave(wp2);
-      var fold=0.80+0.20*Math.sin(th*5.2+i*1.3);
-      var cyl=0.86+0.14*Math.sin(th+d.phase);
-      for(var dy=-halfH;dy<=halfH;dy++){
-        var dist=Math.abs(dy)/(halfH+0.2);
-        var gy2=clamp(gy+dy,TOP,BOT-0.35);
-        var r=(halfW(clamp(gy2,TOP,BOT))*1.020+2.9+1.1*sagW)*COL;
-        var y=yOf(gy2);
-        var cr,cg,cb,gl=0;
-        if(dist<0.13){        cr=228;cg=104;cb=126; gl=0.05; }
-        else if(dist<0.30){   cr=198;cg=46;cb=78;  gl=0.01; }
-        else if(dist<0.50){   cr=170;cg=26;cb=58;  }
-        else if(dist<0.70){   cr=142;cg=18;cb=48;  }
-        else if(dist<0.87){   cr=112;cg=12;cb=40;  }
-        else {                cr=78;cg=7;cb=28;   }
-        var m2=fold*cyl;
-        P(Math.sin(th)*r,y,Math.cos(th)*r, Math.sin(th),0.2,Math.cos(th), M_LIT,
-          Math.round(Math.min(255,cr*m2)),Math.round(Math.min(255,cg*m2)),Math.round(Math.min(255,cb*m2)),
-          gl, 1.0, 1.0, 0.22, 0.45, SOLID, 2.75);
+    for(var a=0;a<SWAG_ARCS;a++){
+      for(var s=0;s<=STEPS;s++){
+        var t=s/STEPS;
+        var th=((a+t)/SWAG_ARCS)*Math.PI*2;
+        var droop=swagDroop(t);
+        var gy=d.gy+d.sag*droop;
+        /* gathered at the pins, full and round through the belly */
+        var pinch=clamp(Math.min(t,1-t)/0.155,0,1);
+        var halfH=Math.max(0.8,d.hh*(0.62+0.38*pinch));
+        var fold=0.965+0.035*Math.sin(t*Math.PI*3.0+i*1.3);
+        for(var dy=-halfH;dy<=halfH+0.001;dy+=0.60){
+          var tt=clamp((dy+halfH)/(2*halfH),0,1);
+          var c=wineCol(tt);
+          var gy2=clamp(gy+dy,TOP,BOT-0.35);
+          var r=(halfW(gy2)*1.020+2.9+0.8*droop)*COL;
+          var y=yOf(gy2);
+          /* the roll of the cloth: top edge faces the light, bottom edge falls away */
+          var ny=0.78-1.14*tt;
+          P(Math.sin(th)*r,y,Math.cos(th)*r, Math.sin(th),ny,Math.cos(th), M_LIT,
+            Math.round(Math.min(255,c[0]*fold)),Math.round(Math.min(255,c[1]*fold)),Math.round(Math.min(255,c[2]*fold)),
+            (tt>0.32&&tt<0.48)?0.03:0, 1.0, 1.0, 0.26, 0.22, SOLID, 2.5);
+        }
+        /* satin glints riding the belly of the swag */
+        if((s%6)===0 && t>0.18 && t<0.82){
+          var rc=(halfW(clamp(gy,TOP,BOT))*1.022+2.9+0.8*droop)*COL;
+          P(Math.sin(th)*rc,yOf(clamp(gy,TOP,BOT))+0.05,Math.cos(th)*rc, Math.sin(th),0.2,Math.cos(th), M_EMIT,
+            255,204,216, 0.40, 1.0, 1.10, 0, 0, gi('*'));
+        }
       }
-      /* satin glints riding on the crown of the drape */
-      if((s%5)===((i*2)%5)){
-        var rc=(halfW(clamp(gy,TOP,BOT))*1.022+2.9)*COL;
-        P(Math.sin(th)*rc,yOf(clamp(gy,TOP,BOT))+0.10,Math.cos(th)*rc, Math.sin(th),0.2,Math.cos(th), M_EMIT,
-          255,214,222, 0.55, 1.0, 1.35, 0, 0, gi('*'));
+      /* the gathered knot where two arches are pinned together */
+      var thp=(a/SWAG_ARCS)*Math.PI*2;
+      for(var k4=-2;k4<=2;k4++){
+        var gyp=clamp(d.gy+k4*0.72,TOP,BOT-0.35);
+        var rp=(halfW(gyp)*1.020+2.9)*COL;
+        var cen=(k4===0);
+        P(Math.sin(thp)*rp*1.004,yOf(gyp),Math.cos(thp)*rp*1.004, Math.sin(thp),0.2,Math.cos(thp), M_LIT,
+          cen?228:(k4<0?140:170), cen?104:(k4<0?18:32), cen?124:(k4<0?44:66),
+          cen?0.08:0.01, 1.0, 1.0, 0.30, 0.50, SOLID, 2.2);
       }
     }
   }
@@ -637,71 +658,119 @@ function addBall(theta,gy,rad,col){
   }
 })();
 
-/* ---- 9. presents on the ground ---- */
+/* ---- 9. fluffy silver fur ring : one lap around the floor only (案C) ---- */
+var FUR_R=0, FUR_TOP=0;
+(function(){
+  var baseR=MAXHW*COL;
+  var R=baseR*1.048; FUR_R=R;
+  var NT=300, NP=14, rt=0.360, y0=0.320;
+  for(var i=0;i<NT;i++){
+    var a=(i/NT)*Math.PI*2;
+    /* lumpy fur clumps around the ring */
+    var lump=1+0.18*Math.sin(a*9.0)+0.11*Math.sin(a*21.0+1.3)+0.06*Math.sin(a*37.0+2.1);
+    for(var j=0;j<NP;j++){
+      var ph=(j/NP)*Math.PI*2 + (i%3)*0.10;
+      var tube=rt*lump*(0.92+0.16*Math.sin(ph*3.0+i*0.7));
+      var rad=R + tube*Math.cos(ph);
+      var y=y0 + tube*0.82*Math.sin(ph);
+      var nx=Math.cos(ph)*Math.sin(a), ny=Math.sin(ph)*0.82, nz=Math.cos(ph)*Math.cos(a);
+      var diff=Math.max(0.0, nx*0.30+ny*0.78+nz*0.55);
+      var sh=clamp(0.60+0.52*diff,0.60,1.18);
+      P(Math.sin(a)*rad, y, Math.cos(a)*rad, nx,ny,nz, M_LIT,
+        Math.min(255,178*sh+52),Math.min(255,184*sh+52),Math.min(255,201*sh+54),
+        0.03, 1.0, 2.35, 0.20, 0.36, SOLID);
+    }
+    /* silvery fur strands poking out of the ring */
+    if((i%2)===0){
+      var rd=R+rt*(1.10+0.25*rnd());
+      var yy=y0+rt*(0.60*rnd()-0.10);
+      P(Math.sin(a+0.05)*rd, yy, Math.cos(a+0.05)*rd, Math.sin(a),0.35,Math.cos(a), M_LIT,
+        246,249,255, 0.10, 1.0, 1.35, 0.30, 0.50, SOLID);
+    }
+    var top=y0+rt*lump*0.86; if(top>FUR_TOP) FUR_TOP=top;
+  }
+  /* loose fuzz softening the silhouette */
+  for(var f=0;f<1500;f++){
+    var fa=rnd()*Math.PI*2;
+    var fph=(rnd()*2-1)*Math.PI*0.55;          /* front cap only */
+    var ftube=rt*(1.05+0.42*rnd());
+    var frad=R+ftube*Math.cos(fph);
+    var fy=y0+ftube*0.88*Math.sin(fph);
+    var fnx=Math.cos(fph)*Math.sin(fa), fny=Math.sin(fph)*0.88, fnz=Math.cos(fph)*Math.cos(fa);
+    var b=0.86+0.14*rnd();
+    P(Math.sin(fa)*frad, fy, Math.cos(fa)*frad, fnx,fny,fnz, M_LIT,
+      Math.min(255,236*b),Math.min(255,240*b),Math.min(255,250*b),
+      0.02, 1.0, 1.05+0.75*rnd(), 0.18, 0.30, SOLID);
+    if(fy>FUR_TOP) FUR_TOP=fy;
+  }
+})();
+
+/* ---- 9b. vivid presents standing in front of the fur ---- */
 var GIFTS=[];
 (function(){
   var COLS_G=[
-    [[0,180,245],[255,70,185]],[[230,30,45],[255,225,65]],[[180,45,240],[255,235,115]],
-    [[230,40,190],[255,242,135]],[[80,230,50],[255,245,125]],[[255,165,20],[255,40,90]],
-    [[25,170,255],[255,245,185]],[[240,32,42],[255,228,70]],[[175,50,245],[255,235,110]],
-    [[42,220,62],[255,225,50]],[[245,38,48],[255,238,90]],[[240,48,190],[255,232,100]],
-    [[255,210,30],[255,40,120]],[[0,225,200],[255,240,90]],[[235,45,155],[255,235,95]],
-    [[255,140,25],[255,255,255]],[[30,185,255],[255,225,70]],[[155,48,240],[255,222,85]]
+    [[214,44,66],[255,214,72]],[[38,138,228],[255,246,252]],[[160,64,222],[255,216,84]],
+    [[30,168,112],[255,74,96]],[[236,142,34],[255,248,222]],[[226,62,152],[255,232,120]],
+    [[0,178,196],[255,236,90]],[[224,34,42],[255,226,68]],
+    [[58,120,240],[255,240,140]],[[232,90,40],[255,250,235]],[[132,60,232],[255,222,96]],[[0,190,152],[255,88,120]]
   ];
-  var baseR=MAXHW*COL;
+  var baseR=MAXHW*COL*1.125;             /* clearly outside the fur ring */
   var N=COLS_G.length;
   for(var i=0;i<N;i++){
-    var ang=(i/N)*2*Math.PI + (i%2)*0.16;
-    var rad=baseR*(1.00+0.14*((i*7)%5)/4);
-    var cx=Math.sin(ang)*rad, cz=Math.cos(ang)*rad;
-    var wG=(i%3===0)?14:((i%3===1)?17:11);
-    var hG=(i%4===0)?14:((i%4===1)?11:9);
-    var w=wG*COL*1.05, h=hG*ROW*0.9, d=w*0.85;
-    GIFTS.push({x:cx,z:cz,w:w,h:h,d:d,c1:COLS_G[i][0],c2:COLS_G[i][1],rot:ang});
+    var ang=(i/N)*Math.PI*2 + 0.10;
+    var rad=baseR*(0.98+0.04*((i*5)%3));
+    var w=(i%4===0)?1.10:((i%4===1)?0.92:((i%4===2)?0.80:1.00));
+    var h=w*(0.72+0.10*((i*3)%3));
+    var d=w*0.80;
+    GIFTS.push({x:Math.sin(ang)*rad, z:Math.cos(ang)*rad, w:w, h:h, d:d,
+      c1:COLS_G[i][0], c2:COLS_G[i][1], rot:ang});
   }
 })();
 (function(){
-  var step=0.125;
+  var step=COL*1.40, sz=1.55;
+  var RIBW=0.085;
   for(var gi2=0;gi2<GIFTS.length;gi2++){
     var G=GIFTS[gi2];
-    var nx=G.w/step, ny=G.h/step, nz=G.d/step;
+    var nx=Math.round(G.w/step), ny=Math.round(G.h/step), nz=Math.round(G.d/step);
     var cs=Math.cos(G.rot), sn=Math.sin(G.rot);
-    function put(lx,ly,lz,face){
+    function put(lx,ly,lz,fnx,fny,fnz,shade,rib){
       var wx=G.x + lx*cs + lz*sn;
       var wz=G.z - lx*sn + lz*cs;
-      var shade=(face===0)?1.0:((face===1)?0.78:0.9);
-      var isRib=(Math.abs(lx)<G.w*0.16)||(Math.abs(lz)<G.d*0.16);
-      var c=isRib?G.c2:G.c1;
-      P(wx, ly, wz, 0,1,0, M_LIT, Math.min(255,c[0]*shade),Math.min(255,c[1]*shade),Math.min(255,c[2]*shade),
-        isRib?0.24:0.04, 1.0, 2.1, isRib?0.5:0.15, 0.3, gi(isRib?'+':'#'));
+      var nwx=fnx*cs + fnz*sn;
+      var nwz=-fnx*sn + fnz*cs;
+      var c=rib?G.c2:G.c1;
+      P(wx, ly, wz, nwx,fny,nwz, M_LIT,
+        Math.min(255,c[0]*shade),Math.min(255,c[1]*shade),Math.min(255,c[2]*shade),
+        rib?0.16:0.03, 1.0, sz, rib?0.42:0.10, 0.26, SOLID);
     }
+    /* top face */
     for(var a=0;a<=nx;a++){
       for(var b=0;b<=nz;b++){
         var lx=-G.w/2+a*step, lz=-G.d/2+b*step;
-        if(Math.abs(lx)>G.w/2||Math.abs(lz)>G.d/2) continue;
-        put(lx,G.h,lz,0);
+        put(lx,G.h,lz, 0,1,0, 1.06, Math.abs(lx)<RIBW||Math.abs(lz)<RIBW);
       }
     }
+    /* four sides */
     for(var s2=0;s2<4;s2++){
       var len=(s2%2===0)?G.w:G.d;
       var cnt=Math.round(len/step);
+      var fshade=(s2===2)?0.62:((s2===1)?0.80:0.70);
       for(var a2=0;a2<=cnt;a2++){
         for(var y2=0;y2<=ny;y2++){
           var ly=y2*step;
-          if(s2===0) put(-G.w/2+a2*step, ly,  G.d/2, 1);
-          else if(s2===1) put( G.w/2, ly,  G.d/2-a2*step, 2);
-          else if(s2===2) put(-G.w/2+a2*step, ly, -G.d/2, 1);
-          else put(-G.w/2, ly, -G.d/2+a2*step, 2);
+          var hor=Math.abs(ly-G.h*0.55)<RIBW;
+          if(s2===0) put(-G.w/2+a2*step, ly, G.d/2, 0,0,1, fshade*1.22, hor||Math.abs(-G.w/2+a2*step)<RIBW);
+          else if(s2===1) put(G.w/2, ly, G.d/2-a2*step, 1,0,0, fshade*1.10, hor);
+          else if(s2===2) put(-G.w/2+a2*step, ly, -G.d/2, 0,0,-1, fshade*1.22, hor||Math.abs(-G.w/2+a2*step)<RIBW);
+          else put(-G.w/2, ly, -G.d/2+a2*step, -1,0,0, fshade*1.10, hor);
         }
       }
     }
-    P(G.x,G.h+0.07,G.z,0,1,0, M_LIT, G.c2[0],G.c2[1],G.c2[2], 0.45, 0.95, 1.2, 0.5, 0.4, gi('@'));
-    P(G.x-0.10*cs,G.h+0.05,G.z+0.10*sn,0,1,0, M_LIT, G.c2[0],G.c2[1],G.c2[2], 0.45, 0.95, 1.2, 0.5, 0.4, gi('@'));
-    P(G.x+0.10*cs,G.h+0.05,G.z-0.10*sn,0,1,0, M_LIT, G.c2[0],G.c2[1],G.c2[2], 0.45, 0.95, 1.2, 0.5, 0.4, gi('@'));
-    for(var r2=0;r2<10;r2++){
-      var c3=G.c1;
-      P(G.x+(rnd()-0.5)*G.w, -0.10-rnd()*0.18, G.z+(rnd()-0.5)*G.d, 0,1,0, M_LIT,
-        Math.round(c3[0]*0.16),Math.round(c3[1]*0.16),Math.round(c3[2]*0.16), 0, 0.6, 0.8, 0,0, gi('.'));
+    /* crisp lid edge + ribbon bow on top */
+    P(G.x,G.h+0.055,G.z, 0,1,0, M_LIT, G.c2[0],G.c2[1],G.c2[2], 0.40, 0.95, sz*1.5, 0.42, 0.40, SOLID);
+    for(var lz2=-1;lz2<=1;lz2+=2){
+      P(G.x+(cs*0.10)+(sn*lz2*0.10), G.h+0.115, G.z-(sn*0.10)+(cs*lz2*0.10), 0,1,0, M_LIT,
+        G.c2[0],G.c2[1],G.c2[2], 0.45, 0.95, sz*1.25, 0.5, 0.45, SOLID);
     }
   }
 })();
@@ -742,14 +811,22 @@ var GIFTS=[];
 /* ---- centre the tree body, then place the star on the apex ---- */
 var APEX_Y=0, BASE_Y=0, SCENE_H=10, SCENE_W=9.2, STAR_TOP=0, TREE_MIN_Y=-4.3, BODY_CY=0;
 (function(){
-  var ymin=1e9,ymax=-1e9,xmax=0;
-  for(var i=0;i<pY.length;i++){ if(pY[i]<ymin)ymin=pY[i]; if(pY[i]>ymax)ymax=pY[i]; if(Math.abs(pX[i])>xmax)xmax=Math.abs(pX[i]); }
+  var ymin=1e9,ymax=-1e9,xmax=0,rmax=0,sxmax=0;
+  for(var i=0;i<pY.length;i++){
+    if(pY[i]<ymin)ymin=pY[i]; if(pY[i]>ymax)ymax=pY[i];
+    var ax=Math.abs(pX[i]); if(ax>xmax)xmax=ax;
+    var rr=pX[i]*pX[i]+pZ[i]*pZ[i]; if(rr>rmax)rmax=rr;   /* rotation-invariant width */
+    /* how wide it actually lands on screen from the front camera (z=13) */
+    var vz=13-pZ[i];
+    if(vz>0.6){ var sx=ax*13/vz; if(sx>sxmax)sxmax=sx; }
+  }
+  rmax=Math.sqrt(rmax);
   var cyc=(ymin+ymax)*0.5; BODY_CY=cyc;
   for(var k=0;k<pY.length;k++) pY[k]-=cyc;
   APEX_Y=yOf(TOP)-cyc;
   BASE_Y=yOf(BOT)-cyc;
   TREE_MIN_Y=ymin-cyc;
-  SCENE_W=Math.max(9.6,xmax*2*0.86);
+  SCENE_W=Math.max(9.6,sxmax*2*1.03);
   STAR_TOP=0;
 })();
 
@@ -1567,7 +1644,7 @@ function buildFrame(now){
       if(px0<-40||px0>glc.width+40||py0<-40||py0>glc.height+40) continue;
       var sh0=(A_Y[i]+STAR_TOP)/(STAR_TOP*2);
       skX[visN]=px0; skY[visN]=py0; skD[visN]=apexDepth-0.55-(A_Z[i]>0?0.05:0.02);
-      skR[visN]=255; skG[visN]=Math.round(220+34*sh0); skB[visN]=Math.round(120+110*sh0);
+      skR[visN]=255; skG[visN]=Math.round(228+26*sh0); skB[visN]=Math.round(18+34*sh0);
       skA[visN]=starAlpha; skLvl[visN]=LUT[clamp(0.058*starScale*1.05,1,240)|0];
       skCH[visN]=A_CH[i]; visIdx[visN]=i; glwBuf[visN]=A_GL[i]*starAlpha; skW[visN]=1;
       if(skD[visN]<dmin) dmin=skD[visN];
@@ -1602,7 +1679,8 @@ function buildFrame(now){
 
     if(mat===M_LEAF){
       var shf=(0.32+0.80*ndl)*A_LIT[i]*(0.72+0.28*dsh)*backMul;
-      cr=15*shf; cg=(150+72*ndl)*shf; cb=(60+26*ndl)*shf;
+      /* deep, rich Christmas green (still bright enough to read the needles) */
+      cr=10*shf; cg=(118+64*ndl)*shf; cb=(42+22*ndl)*shf;
       var lum=0.299*cr+0.587*cg+0.114*cb;
       var rp=A_PH[i]*0.159154943;
       if(lum>150) chIdx=15+((rp*8)|0);
@@ -1734,11 +1812,11 @@ function buildFrame(now){
   }
   instCount=o/12;
 
-  /* star halo */
+  /* star halo : neon yellow, no white wash */
   if(starAlpha>0.02){
     var hs=STAR_HW*2.0*starScale;
-    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale+0.02*starScale,hs*3.0,1.0,0.86,0.42,0.10*starAlpha);
-    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale,hs*0.9,1.0,0.94,0.60,0.22*starAlpha);
+    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale+0.02*starScale,hs*3.0,1.0,0.90,0.10,0.13*starAlpha);
+    go=addGlowInst(go,apexScreen[0],apexScreen[1]-STAR_BASE*starScale,hs*0.9,1.0,0.96,0.22,0.26*starAlpha);
   }
   glowCount=go/8;
   return;
@@ -2104,36 +2182,94 @@ function loop(now){
 }
 
 /* ============================================================ input */
+/*  One drag path drives every device:
+ *    - mouse / pen  → pointer events
+ *    - touch        → touch events (Safari on iOS drops pointermove as soon as
+ *                     it reads the gesture as a page drag, so pointer events
+ *                     alone leave the tree frozen there)
+ *  touch-action:none sits on #app and the canvases, and the touch handlers are
+ *  non-passive so preventDefault really stops Safari's scroll/zoom gesture.
+ *  Nothing rotates while the camera is flying (flight > 0.02).
+ */
 var downX=0,downY=0,downT=0,moved=0;
-app.addEventListener('pointerdown',function(e){
+
+function dragBegin(x,y){
   dragging=true; moved=0;
-  downX=e.clientX; downY=e.clientY; downT=performance.now();
+  downX=x; downY=y; downT=performance.now();
   lastInteract=performance.now();
   yawVel=0;
-  try{ app.setPointerCapture(e.pointerId); }catch(err){}
-});
-app.addEventListener('pointermove',function(e){
+}
+function dragMove(x,y){
   if(!dragging||flight>0.02) return;
-  var dx=e.clientX-downX, dy=e.clientY-downY;
-  if(Math.abs(dx)+Math.abs(dy)>4){ moved=1; }
+  var dx=x-downX, dy=y-downY;
+  if(Math.abs(dx)+Math.abs(dy)>4) moved=1;
   if(moved){
     yaw+=dx*0.008;
     yawVel=Math.max(-7,Math.min(7,dx*0.5));
-    downX=e.clientX; downY=e.clientY;
+    downX=x; downY=y;
     lastInteract=performance.now();
   }
-});
-function endPointer(e){
+}
+function dragEnd(){
   if(!dragging) return;
   dragging=false;
   var dt=performance.now()-downT;
-  if(!moved && dt<620){
-    setFlightTarget(flightTarget>0.5?0:1);
-  }
+  if(!moved && dt<620) setFlightTarget(flightTarget>0.5?0:1);
   lastInteract=performance.now();
 }
-app.addEventListener('pointerup',endPointer);
-app.addEventListener('pointercancel',function(){ dragging=false; });
+function onPill(target){
+  return !!(target&&target.closest&&target.closest('#pill'));
+}
+
+/* --- mouse / pen --- */
+app.addEventListener('pointerdown',function(e){
+  if(e.pointerType==='touch') return;
+  if(onPill(e.target)) return;
+  dragBegin(e.clientX,e.clientY);
+  try{ app.setPointerCapture(e.pointerId); }catch(err){}
+  if(e.cancelable) e.preventDefault();
+},{passive:false});
+app.addEventListener('pointermove',function(e){
+  if(e.pointerType==='touch'||!dragging) return;
+  if(e.cancelable) e.preventDefault();
+  dragMove(e.clientX,e.clientY);
+},{passive:false});
+app.addEventListener('pointerup',function(e){
+  if(e.pointerType==='touch') return;
+  dragEnd();
+});
+app.addEventListener('pointercancel',function(e){
+  if(e.pointerType==='touch') return;
+  dragging=false;
+});
+
+/* --- touch (iOS / Android) --- */
+app.addEventListener('touchstart',function(e){
+  if(onPill(e.target)) return;
+  if(e.touches.length>1){ dragging=false; return; }
+  var t=e.touches[0];
+  dragBegin(t.clientX,t.clientY);
+  if(e.cancelable) e.preventDefault();
+},{passive:false});
+app.addEventListener('touchmove',function(e){
+  if(!dragging) return;
+  var t=e.touches[0]; if(!t) return;
+  if(e.cancelable) e.preventDefault();
+  dragMove(t.clientX,t.clientY);
+},{passive:false});
+app.addEventListener('touchend',function(e){
+  if(e.cancelable) e.preventDefault();
+  dragEnd();
+},{passive:false});
+app.addEventListener('touchcancel',function(){ dragging=false; });
+
+/* a drag that leaves the window must not stay stuck */
+window.addEventListener('pointerup',function(e){ if(!dragging) return; if(e.pointerType==='touch') return; dragEnd(); });
+window.addEventListener('blur',function(){ dragging=false; });
+
+document.addEventListener('gesturestart',function(e){ e.preventDefault(); },{passive:false});
+document.addEventListener('dblclick',function(e){ e.preventDefault(); },{passive:false});
+
 pill.addEventListener('click',function(e){
   e.stopPropagation();
   setFlightTarget(flightTarget>0.5?0:1);
